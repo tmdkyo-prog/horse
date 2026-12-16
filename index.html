@@ -2092,9 +2092,9 @@ function simulateRaceClient(race, { numSimulations = 800, bankrollPerRace = 200,
 
   const { duration, frames, replayFinish } = generateReplayFrames(race, repRun.order, repRun.gaps, replaySeed);
   const tickets = buildTickets(standings, pairQ, numSimulations, bankrollPerRace);
-  const top1 = standings[0], top2 = standings[1], top3 = standings[2];
-  const dark = standings.slice(1, 8).find((s) => s.tag === "冷門黑馬" || s.tag === "半冷值搏") || top3;
-  const summary_zh = `第${race.race_no}場（${race.race_class} ${race.distance}米，步速：${race.pace_forecast}）：模擬以 ${top1.number}號「${top1.name_zh}」評分最高（勝率 ${top1.win_prob}%、上名率 ${top1.place_prob}%），對手留意 ${top2.number}號「${top2.name_zh}」及 ${top3.number}號「${top3.name_zh}」；值搏冷門可博 ${dark.number}號「${dark.name_zh}」（${dark.market_odds}倍）。`;
+  const p1 = standings[0], p2 = standings[1], p3 = standings[2];
+  const dark = standings.slice(1, 8).find((s) => s.tag === "冷門黑馬" || s.tag === "半冷值搏") || p3;
+  const summary_zh = `第${race.race_no}場（${race.race_class} ${race.distance}米，步速：${race.pace_forecast}）：模擬以 ${p1.number}號「${p1.name_zh}」評分最高（勝率 ${p1.win_prob}%、上名率 ${p1.place_prob}%），對手留意 ${p2.number}號「${p2.name_zh}」及 ${p3.number}號「${p3.name_zh}」；值搏冷門可博 ${dark.number}號「${dark.name_zh}」（${dark.market_odds}倍）。`;
 
   return {
     race_no: race.race_no,
