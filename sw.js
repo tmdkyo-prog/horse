@@ -1,0 +1,33 @@
+const CACHE_NAME = "hkjc-sim-mobile-v1";
+const ASSETS = [
+  "./",
+  "./index.html",
+  "./styles.css",
+  "./manifest.json",
+  "./icon.svg",
+  "./data/sample_meeting.json",
+  "./js/app.js",
+  "./js/engine.js",
+  "./js/pdf_parser.js",
+  "./js/track_renderer.js",
+];
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS)).then(() => self.skipWaiting())
+  );
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    caches.keys().then((keys) =>
+      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+    ).then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener("fetch", (event) => {
+  event.respondWith(
+    caches.match(event.request).then((cached) => cached || fetch(event.request))
+  );
+});

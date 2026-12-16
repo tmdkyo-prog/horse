@@ -1,0 +1,18 @@
+{
+  "name": "HKJC 賽馬模擬及投注分析",
+  "short_name": "賽馬模擬",
+  "description": "上載馬會排位表 PDF，手機即時 800 次蒙地卡羅模擬、2D 跑道衝刺特寫動畫及每場投注建議",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#060d0a",
+  "theme_color": "#06120e",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#06120e" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="賽馬模擬" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+  <title>HKJC 賽馬模擬 App</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- Mobile App Header -->
+  <header class="app-header">
+    <div class="header-left">
+      <div class="logo-box">🏇</div>
+      <div>
+        <h1>HKJC 賽馬模擬</h1>
+        <p id="meetingSub" class="sub-text">載入賽事中...</p>
+      </div>
+    </div>
+    <label class="upload-pill">
+      <span>📄 上載排位表</span>
+      <input id="pdfInput" type="file" accept=".pdf,application/pdf" hidden />
+    </label>
+  </header>
+
+  <!-- Swipeable Race Selector -->
+  <div id="raceStrip" class="race-strip"></div>
+
+  <!-- Loading Overlay -->
+  <div id="loadingMask" class="loading-mask hidden">
+    <div class="spinner"></div>
+    <div id="loadingText" class="loading-text">手機正在解析排位表及模擬 800 場...</div>
+  </div>
+
+  <!-- Main Scrollable Content -->
+  <main class="app-main">
+    <!-- Race Info Banner (visible on tabs 1-3) -->
+    <div id="raceBanner" class="race-banner">
+      <div class="rb-top">
+        <span id="rbNo" class="rb-badge">R1</span>
+        <strong id="rbName" class="rb-name">載入中...</strong>
+        <span id="rbPace" class="rb-pill">步速：中等</span>
+      </div>
+      <div id="rbMeta" class="rb-meta"></div>
+    </div>
+
+    <!-- TAB 1: 跑道模擬 -->
+    <section id="tabSim" class="tab-panel active">
+      <div class="canvas-card">
+        <div class="canvas-wrap">
+          <canvas id="trackCanvas"></canvas>
+        </div>
+        <div class="scrubber-row">
+          <span id="timeCur" class="mono">0:00.00</span>
+          <input id="scrubber" type="range" min="0" max="1000" value="0" />
+          <span id="timeTot" class="mono">0:00.00</span>
+        </div>
+        <div class="control-grid">
+          <button id="playBtn" class="btn btn-emerald">▶ 開跑</button>
+          <button id="resetBtn" class="btn btn-ghost">↺ 重設</button>
+          <button id="zoomBtn" class="btn btn-gold-outline">🎥 特寫：開</button>
+          <button id="resimBtn" class="btn btn-gold-outline">🎲 新劇本</button>
+          <select id="speedSel" class="speed-sel" aria-label="播速">
+            <option value="1">1.0x</option>
+            <option value="1.5" selected>1.5x</option>
+            <option value="2.5">2.5x</option>
+            <option value="4">4.0x</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="panel-card">
+        <div class="panel-head">
+          <h3 id="lbTitle">📡 實時走位與體力</h3>
+          <span class="muted-xs">點選馬匹可於跑道標示</span>
+        </div>
+        <div id="liveList" class="live-list"></div>
+      </div>
+    </section>
+
+    <!-- TAB 2: 投注建議 -->
+    <section id="tabBet" class="tab-panel">
+      <div class="panel-card budget-card">
+        <div class="budget-row">
+          <label class="budget-input-wrap">
+            <span>全日總本金 HK$</span>
+            <input id="bankrollInput" type="number" min="100" max="500000" step="100" value="1800" />
+          </label>
+          <div class="risk-group">
+            <button class="risk-btn" data-risk="conservative">保守</button>
+            <button class="risk-btn active" data-risk="balanced">穩健</button>
+            <button class="risk-btn" data-risk="aggressive">進取</button>
+          </div>
+        </div>
+        <div class="race-stake-bar">
+          <span>本場建議總注碼</span>
+          <strong id="raceStakeTotal" class="gold-val">HK$0</strong>
+        </div>
+        <p id="raceSummary" class="summary-txt"></p>
+      </div>
+
+      <div id="ticketsList" class="tickets-list"></div>
+    </section>
+
+    <!-- TAB 3: 馬匹數據 -->
+    <section id="tabData" class="tab-panel">
+      <div id="horseCards" class="horse-cards"></div>
+    </section>
+
+    <!-- TAB 4: 全日計劃 -->
+    <section id="tabDaily" class="tab-panel">
+      <div class="panel-card">
+        <h3 style="color:#fef08a;margin-bottom:8px;">📋 全日總投注計劃</h3>
+        <div class="daily-kpis">
+          <div class="dkpi"><span>總本金</span><strong id="dBankroll" class="gold-val">HK$1,800</strong></div>
+          <div class="dkpi"><span>建議總注碼</span><strong id="dTotalStake" class="emerald-val">HK$0</strong></div>
+          <div class="dkpi"><span>策略</span><strong id="dRisk">穩健</strong></div>
+        </div>
+        <p id="statusNote" class="muted-xs" style="margin-top:8px;"></p>
+      </div>
+
+      <div id="bestBetsBox" class="best-bets-list"></div>
+      <div id="dailyRacesBox" class="daily-races-list"></div>
+
+      <p class="disclaimer">⚠️ 模擬與期望值分析僅供研究與娛樂參考，請理性投注。</p>
+    </section>
+  </main>
+
+  <!-- Native-App Style Fixed Bottom Navigation -->
+  <nav class="bottom-nav">
+    <button class="nav-item active" data-tab="tabSim">
+      <span class="nav-ico">🏇</span>
+      <span>跑道模擬</span>
+    </button>
+    <button class="nav-item" data-tab="tabBet">
+      <span class="nav-ico">💰</span>
+      <span>投注建議</span>
+    </button>
+    <button class="nav-item" data-tab="tabData">
+      <span class="nav-ico">📊</span>
+      <span>模擬數據</span>
+    </button>
+    <button class="nav-item" data-tab="tabDaily">
+      <span class="nav-ico">📋</span>
+      <span>全日計劃</span>
+    </button>
+  </nav>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
