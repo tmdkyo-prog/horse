@@ -261,6 +261,57 @@ body {
   cursor: pointer;
 }
 
+/* Action Bar & PDF Export Button */
+.bet-actions {
+  display: flex; gap: 8px; margin-top: 10px;
+}
+.bet-actions .btn { flex: 1; padding: 9px 10px; }
+.btn-pdf-export {
+  width: 100%; margin-top: 12px; padding: 11px 14px;
+  border: none; border-radius: 10px; cursor: pointer;
+  background: linear-gradient(135deg, #facc15, #ca8a04);
+  color: #06120e; font-size: 0.86rem; font-weight: 900;
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  box-shadow: 0 3px 12px rgba(234, 179, 8, 0.25);
+}
+.btn-pdf-export:active { transform: scale(0.98); }
+
+/* Parlay (過關) Recommendations */
+.section-subhead {
+  display: flex; align-items: center; justify-content: space-between;
+  margin: 14px 2px 8px;
+}
+.section-subhead h3 { font-size: 0.94rem; font-weight: 800; color: #fef08a; }
+.parlay-list { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
+.parlay-card {
+  background: linear-gradient(150deg, rgba(16, 46, 35, 0.92), var(--card));
+  border: 1px solid var(--border-gold);
+  border-radius: 13px;
+  padding: 12px 14px;
+}
+.parlay-card.skipped { opacity: 0.5; border-color: var(--border); }
+.p-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.p-title-wrap { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.p-title { font-size: 0.94rem; font-weight: 900; color: #fef9c3; }
+.p-formula { font-size: 0.72rem; color: #6ee7b7; background: rgba(16, 185, 129, 0.16); padding: 2px 7px; border-radius: 6px; font-weight: 700; }
+.parlay-legs { display: flex; flex-direction: column; gap: 6px; margin-bottom: 9px; }
+.parlay-leg {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  background: rgba(0, 0, 0, 0.26); border: 1px solid rgba(52, 211, 153, 0.14);
+  border-radius: 8px; padding: 7px 10px; font-size: 0.8rem; cursor: pointer;
+}
+.parlay-leg:hover { border-color: var(--gold); }
+.p-leg-left { display: flex; align-items: center; gap: 7px; }
+.p-race-tag { background: var(--gold); color: #06120e; font-size: 0.68rem; font-weight: 900; padding: 2px 6px; border-radius: 5px; }
+.p-pool-mini { font-size: 0.68rem; font-weight: 800; padding: 2px 6px; border-radius: 5px; background: rgba(56, 189, 248, 0.18); color: #bae6fd; }
+.p-metrics {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+  background: rgba(0, 0, 0, 0.28); border-radius: 8px; padding: 7px; text-align: center;
+  margin-bottom: 7px;
+}
+.p-metrics span { display: block; font-size: 0.66rem; color: var(--muted); }
+.p-metrics strong { font-size: 0.84rem; font-family: ui-monospace, monospace; color: #f8fafc; }
+
 .disclaimer { text-align: center; font-size: 0.72rem; color: var(--muted); margin: 16px 0; }
 
 /* Fixed Bottom Nav */
@@ -388,6 +439,10 @@ body {
           <strong id="raceStakeTotal" class="gold-val">HK$0</strong>
         </div>
         <p id="raceSummary" class="summary-txt"></p>
+        <div class="bet-actions">
+          <button id="goParlayBtn" class="btn btn-gold-outline">🔥 睇過關推薦</button>
+          <button id="exportPdfBetBtn" class="btn btn-emerald">📄 導出投注 PDF</button>
+        </div>
       </div>
 
       <div id="ticketsList" class="tickets-list"></div>
@@ -404,13 +459,27 @@ body {
         <h3 style="color:#fef08a;margin-bottom:8px;">📋 全日總投注計劃</h3>
         <div class="daily-kpis">
           <div class="dkpi"><span>總本金</span><strong id="dBankroll" class="gold-val">HK$1,800</strong></div>
-          <div class="dkpi"><span>建議總注碼</span><strong id="dTotalStake" class="emerald-val">HK$0</strong></div>
+          <div class="dkpi"><span>單場＋過關注碼</span><strong id="dTotalStake" class="emerald-val">HK$0</strong></div>
           <div class="dkpi"><span>策略</span><strong id="dRisk">穩健</strong></div>
         </div>
         <p id="statusNote" class="muted-xs" style="margin-top:8px;"></p>
+        <button id="exportPdfDailyBtn" class="btn-pdf-export">📄 導出完整投注建議 PDF（含過關＋全部場次）</button>
       </div>
 
+      <div class="section-subhead">
+        <h3>🔥 全日過關推薦（All-Up 串關）</h3>
+        <span id="parlayStakeBadge" class="muted-xs"></span>
+      </div>
+      <div id="parlayBox" class="parlay-list"></div>
+
+      <div class="section-subhead">
+        <h3>⭐ 全日三大重心馬</h3>
+      </div>
       <div id="bestBetsBox" class="best-bets-list"></div>
+
+      <div class="section-subhead">
+        <h3>🏁 各場重心一覽</h3>
+      </div>
       <div id="dailyRacesBox" class="daily-races-list"></div>
 
       <p class="disclaimer">⚠️ 模擬與期望值分析僅供研究與娛樂參考，請理性投注。</p>
@@ -2131,6 +2200,200 @@ function simulateRaceClient(race, { numSimulations = 800, bankrollPerRace = 200,
   };
 }
 
+function estPlaceOdds(winOdds) {
+  return Math.max(1.2, Math.round((1 + (Math.max(1.4, winOdds) - 1) * 0.24) * 10) / 10);
+}
+
+/**
+ * Generate HKJC All-Up (過關) Parlay Recommendations across all races of the meeting.
+ * Supports PLA 2x1, PLA 3x1, WIN 2x1, WIN 3x4 (4 lines), and Value Longshot WIN 3x1.
+ */
+function buildParlayRecommendations(meeting, simulations, { bankroll = 1800, risk = "balanced" } = {}) {
+  const races = (meeting?.races || []).filter((r) => simulations[r.race_no]?.standings?.length >= 3);
+  if (races.length < 2) return [];
+
+  const raceMeta = races.map((r) => {
+    const sim = simulations[r.race_no];
+    const top1 = sim.standings[0];
+    const top2 = sim.standings[1];
+    const bestPlace = [...sim.standings].sort((a, b) => b.place_prob - a.place_prob || b.win_prob - a.win_prob)[0];
+    const valuePick =
+      [...sim.standings.slice(0, 6)]
+        .filter((s) => s.place_prob >= 22 && s.market_odds >= 5.0)
+        .sort((a, b) => b.ev - a.ev || b.win_prob - a.win_prob)[0] || top2;
+    return { race: r, sim, top1, top2, bestPlace, valuePick };
+  });
+
+  const byPlace = [...raceMeta].sort(
+    (a, b) => b.bestPlace.place_prob - a.bestPlace.place_prob || b.bestPlace.win_prob - a.bestPlace.win_prob
+  );
+  const byWin = [...raceMeta].sort(
+    (a, b) => b.top1.win_prob - a.top1.win_prob || b.top1.place_prob - a.top1.place_prob
+  );
+  const byValue = [...raceMeta].sort((a, b) => b.valuePick.ev - a.valuePick.ev);
+
+  const scale = Math.max(0.2, bankroll / 1800);
+  const calcStake = (baseCon, baseBal, baseAgg, lines = 1) => {
+    const raw = risk === "conservative" ? baseCon : risk === "aggressive" ? baseAgg : baseBal;
+    if (!raw) return { unitStake: 0, totalStake: 0 };
+    const unitStake = Math.max(10, Math.round((raw * scale) / 10) * 10);
+    return { unitStake, totalStake: unitStake * lines };
+  };
+
+  const makeLeg = (item, horse, poolType) => {
+    const odds = poolType === "PLA" ? estPlaceOdds(horse.market_odds) : horse.market_odds;
+    const prob = poolType === "PLA" ? horse.place_prob : horse.win_prob;
+    return {
+      race_no: item.race.race_no,
+      distance: item.race.distance,
+      surface: item.race.surface || "草地",
+      horse_no: horse.number,
+      name_zh: horse.name_zh,
+      jockey: horse.jockey,
+      pool: poolType,
+      prob,
+      odds,
+      win_odds: horse.market_odds,
+    };
+  };
+
+  const parlays = [];
+
+  // 1. 穩陣位置過關 PLA 2x1
+  {
+    const picked = byPlace.slice(0, 2).sort((a, b) => a.race.race_no - b.race.race_no);
+    const legs = picked.map((p) => makeLeg(p, p.bestPlace, "PLA"));
+    const combProb = Math.round(legs.reduce((acc, l) => acc * (l.prob / 100), 1) * 1000) / 10;
+    const combOdds = Math.round(legs.reduce((acc, l) => acc * l.odds, 1) * 10) / 10;
+    const { unitStake, totalStake } = calcStake(80, 60, 40, 1);
+    parlays.push({
+      id: "pla-2x1",
+      title: "穩陣位置過關",
+      formula: "位置 2×1（1注）",
+      badge: "高命中率",
+      badge_type: "steady",
+      lines: 1,
+      legs,
+      hit_prob: combProb,
+      est_odds: combOdds,
+      unit_stake: unitStake,
+      total_stake: totalStake,
+      est_return: Math.round(unitStake * combOdds),
+      rationale: `精選全日上名率最高嘅 2 匹穩膽串關，過關命中率達 ${combProb}%，最啱用來穩定滾大本金。`,
+    });
+  }
+
+  // 2. 重心獨贏過關 WIN 2x1
+  {
+    const picked = byWin.slice(0, 2).sort((a, b) => a.race.race_no - b.race.race_no);
+    const legs = picked.map((p) => makeLeg(p, p.top1, "WIN"));
+    const combProb = Math.round(legs.reduce((acc, l) => acc * (l.prob / 100), 1) * 1000) / 10;
+    const combOdds = Math.round(legs.reduce((acc, l) => acc * l.odds, 1) * 10) / 10;
+    const { unitStake, totalStake } = calcStake(30, 50, 80, 1);
+    parlays.push({
+      id: "win-2x1",
+      title: "重心獨贏過關",
+      formula: "獨贏 2×1（1注）",
+      badge: "核心精選",
+      badge_type: "top",
+      lines: 1,
+      legs,
+      hit_prob: combProb,
+      est_odds: combOdds,
+      unit_stake: unitStake,
+      total_stake: totalStake,
+      est_return: Math.round(unitStake * combOdds),
+      rationale: `以全日勝率最強兩匹頭馬重心互串，預計過關賠率 ${combOdds} 倍，一注過博高倍回報。`,
+    });
+  }
+
+  if (races.length >= 3) {
+    // 3. 精選位置過關 PLA 3x1
+    {
+      const picked = byPlace.slice(0, 3).sort((a, b) => a.race.race_no - b.race.race_no);
+      const legs = picked.map((p) => makeLeg(p, p.bestPlace, "PLA"));
+      const combProb = Math.round(legs.reduce((acc, l) => acc * (l.prob / 100), 1) * 1000) / 10;
+      const combOdds = Math.round(legs.reduce((acc, l) => acc * l.odds, 1) * 10) / 10;
+      const { unitStake, totalStake } = calcStake(40, 50, 50, 1);
+      parlays.push({
+        id: "pla-3x1",
+        title: "三關位置穩陣串",
+        formula: "位置 3×1（1注）",
+        badge: "進可攻退可守",
+        badge_type: "value",
+        lines: 1,
+        legs,
+        hit_prob: combProb,
+        est_odds: combOdds,
+        unit_stake: unitStake,
+        total_stake: totalStake,
+        est_return: Math.round(unitStake * combOdds),
+        rationale: `揀選三場三甲上名率最強馬匹作 3 關位置過關，預計合併賠率 ${combOdds} 倍，命中率 ${combProb}%。`,
+      });
+    }
+
+    // 4. 經典重心 3x4 混合過關（3個2x1 + 1個3x1，共4注）
+    {
+      const picked = byWin.slice(0, 3).sort((a, b) => a.race.race_no - b.race.race_no);
+      const legs = picked.map((p) => makeLeg(p, p.top1, "WIN"));
+      const [l0, l1, l2] = legs;
+      const p0 = l0.prob / 100, p1 = l1.prob / 100, p2 = l2.prob / 100;
+      const probAtLeast2 = Math.round((p0 * p1 + p0 * p2 + p1 * p2 - 2 * p0 * p1 * p2) * 1000) / 10;
+      const all3Odds = Math.round(l0.odds * l1.odds * l2.odds * 10) / 10;
+      const totalOddsSum =
+        l0.odds * l1.odds + l0.odds * l2.odds + l1.odds * l2.odds + l0.odds * l1.odds * l2.odds;
+      const { unitStake, totalStake } = calcStake(0, 20, 40, 4);
+      parlays.push({
+        id: "win-3x4",
+        title: "經典重心 3×4 過關",
+        formula: "獨贏 3×4（4注：3個2×1 + 1個3×1）",
+        badge: "中2關即收錢",
+        badge_type: "top",
+        lines: 4,
+        legs,
+        hit_prob: probAtLeast2,
+        est_odds: Math.round(totalOddsSum * 10) / 10,
+        unit_stake: unitStake,
+        total_stake: totalStake,
+        est_return: Math.round(unitStake * totalOddsSum),
+        rationale: `容錯過關王牌！只要 3 關中是但中 2 關就有派彩（至少中2關機率 ${probAtLeast2}%），全中 3 關單計 3×1 已有 ${all3Odds} 倍。`,
+      });
+    }
+
+    // 5. 刀仔鋸大樹 搏冷 3x1（2重心 + 1高EV冷門）
+    {
+      const topTwo = byWin.slice(0, 2);
+      const usedNos = new Set(topTwo.map((x) => x.race.race_no));
+      const darkRace = byValue.find((x) => !usedNos.has(x.race.race_no)) || byWin[2];
+      const legObjs = [
+        makeLeg(topTwo[0], topTwo[0].top1, "WIN"),
+        makeLeg(topTwo[1], topTwo[1].top1, "WIN"),
+        makeLeg(darkRace, darkRace.valuePick, "WIN"),
+      ].sort((a, b) => a.race_no - b.race_no);
+      const combProb = Math.round(legObjs.reduce((acc, l) => acc * (l.prob / 100), 1) * 1000) / 10;
+      const combOdds = Math.round(legObjs.reduce((acc, l) => acc * l.odds, 1) * 10) / 10;
+      const { unitStake, totalStake } = calcStake(0, 20, 40, 1);
+      parlays.push({
+        id: "dark-3x1",
+        title: "刀仔鋸大樹搏冷過關",
+        formula: "獨贏 3×1（2重心 + 1值搏冷門）",
+        badge: "高倍搏冷",
+        badge_type: "dark",
+        lines: 1,
+        legs: legObjs,
+        hit_prob: combProb,
+        est_odds: combOdds,
+        unit_stake: unitStake,
+        total_stake: totalStake,
+        est_return: Math.round(unitStake * combOdds),
+        rationale: `以兩匹全日重心配搭第 ${darkRace.race.race_no} 場值搏半冷「${darkRace.valuePick.name_zh}」（${darkRace.valuePick.market_odds}倍），小注博高達 ${combOdds} 倍回報！`,
+      });
+    }
+  }
+
+  return parlays;
+}
+
 /**
  * 100% Client-Side Universal HKJC Official Race Card PDF Parser using PDF.js.
  * Supports Happy Valley & Sha Tin, Day & Night, Turf & All Weather Track (AWT),
@@ -2829,6 +3092,497 @@ async function parseHkjcPdfFile(file, sampleMeetingTemplate, onProgress = null) 
   };
 }
 
+/**
+ * 100% Client-Side Zero-Dependency Traditional Chinese A4 PDF Exporter.
+ * Renders crisp multi-page A4 reports using native browser CJK fonts onto high-DPI canvases,
+ * then packs the JPEG pages into a standards-compliant PDF 1.4 binary (works offline on iOS/Android/Desktop!).
+ */
+
+function dataUrlToBytes(dataUrl) {
+  const b64 = dataUrl.split(",")[1];
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+
+function buildMultiPagePdfBlob(pageCanvases) {
+  const enc = new TextEncoder();
+  const chunks = [];
+  let offset = 0;
+
+  const pushStr = (s) => {
+    const b = enc.encode(s);
+    chunks.push(b);
+    offset += b.length;
+  };
+  const pushBytes = (b) => {
+    chunks.push(b);
+    offset += b.length;
+  };
+
+  // PDF 1.4 Header + binary comment
+  pushStr("%PDF-1.4\n");
+  pushBytes(new Uint8Array([0x25, 0xe2, 0xe3, 0xcf, 0xd3, 0x0a]));
+
+  const pageCount = pageCanvases.length;
+  const totalObjs = 2 + pageCount * 3;
+  const offsets = new Array(totalObjs + 1).fill(0);
+
+  // 1: Catalog
+  offsets[1] = offset;
+  pushStr("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+
+  // 2: Pages tree
+  const kidRefs = [];
+  for (let i = 0; i < pageCount; i++) kidRefs.push(`${3 + i * 3} 0 R`);
+  offsets[2] = offset;
+  pushStr(`2 0 obj\n<< /Type /Pages /Kids [${kidRefs.join(" ")}] /Count ${pageCount} >>\nendobj\n`);
+
+  // Each A4 page (595.28 x 841.89 pt)
+  const A4_W = "595.28";
+  const A4_H = "841.89";
+  for (let i = 0; i < pageCount; i++) {
+    const c = pageCanvases[i];
+    const jpgBytes = dataUrlToBytes(c.toDataURL("image/jpeg", 0.9));
+    const pageId = 3 + i * 3;
+    const imgId = 4 + i * 3;
+    const cntId = 5 + i * 3;
+
+    offsets[pageId] = offset;
+    pushStr(
+      `${pageId} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${A4_W} ${A4_H}] /Resources << /XObject << /Im0 ${imgId} 0 R >> >> /Contents ${cntId} 0 R >>\nendobj\n`
+    );
+
+    offsets[imgId] = offset;
+    pushStr(
+      `${imgId} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${c.width} /Height ${c.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpgBytes.length} >>\nstream\n`
+    );
+    pushBytes(jpgBytes);
+    pushStr("\nendstream\nendobj\n");
+
+    const contentStream = `q\n${A4_W} 0 0 ${A4_H} 0 0 cm\n/Im0 Do\nQ\n`;
+    offsets[cntId] = offset;
+    pushStr(
+      `${cntId} 0 obj\n<< /Length ${contentStream.length} >>\nstream\n${contentStream}endstream\nendobj\n`
+    );
+  }
+
+  // XRef table
+  const xrefPos = offset;
+  pushStr(`xref\n0 ${totalObjs + 1}\n0000000000 65535 f \n`);
+  for (let id = 1; id <= totalObjs; id++) {
+    pushStr(`${String(offsets[id]).padStart(10, "0")} 00000 n \n`);
+  }
+  pushStr(`trailer\n<< /Size ${totalObjs + 1} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF\n`);
+
+  return new Blob(chunks, { type: "application/pdf" });
+}
+
+function wrapLines(ctx, text, maxW) {
+  const lines = [];
+  let cur = "";
+  for (const ch of String(text || "")) {
+    if (ch === "\n") {
+      lines.push(cur);
+      cur = "";
+      continue;
+    }
+    const next = cur + ch;
+    if (ctx.measureText(next).width > maxW && cur.length > 0) {
+      lines.push(cur);
+      cur = ch;
+    } else {
+      cur = next;
+    }
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+
+function drawRoundedRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+async function exportBettingPlanPdf({ meeting, simulations, parlays, bankroll, risk, getStakeFn }) {
+  const PW = 1240; // A4 @ 150 DPI
+  const PH = 1754;
+  const M = 56;
+  const CW = PW - M * 2;
+  const FONT = '"PingFang HK", "Noto Sans TC", "Microsoft JhengHei", -apple-system, sans-serif';
+  const MONO = 'ui-monospace, "SF Mono", Consolas, monospace';
+
+  const riskLabel = { conservative: "保守策略", balanced: "穩健策略", aggressive: "進取策略" }[risk] || "穩健策略";
+  const pages = [];
+  let ctx = null;
+  let y = 0;
+
+  const newPage = (isFirst = false) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = PW;
+    canvas.height = PH;
+    ctx = canvas.getContext("2d");
+    pages.push(canvas);
+
+    // Clean white page background
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, PW, PH);
+
+    if (isFirst) {
+      // Rich HKJC Dark Emerald Header Banner
+      const grad = ctx.createLinearGradient(0, 0, PW, 168);
+      grad.addColorStop(0, "#064e3b");
+      grad.addColorStop(1, "#0f2f24");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, PW, 168);
+
+      // Gold accent bar
+      ctx.fillStyle = "#eab308";
+      ctx.fillRect(0, 164, PW, 5);
+
+      ctx.fillStyle = "#fef08a";
+      ctx.font = `800 38px ${FONT}`;
+      ctx.fillText(`HKJC 賽馬模擬 · 全日投注及過關建議書`, M, 68);
+
+      ctx.fillStyle = "#e2e8f0";
+      ctx.font = `600 22px ${FONT}`;
+      ctx.fillText(
+        `${meeting.date} ｜ ${meeting.meeting_title || meeting.venue} ｜ 共 ${meeting.races.length} 場賽事`,
+        M,
+        112
+      );
+
+      ctx.fillStyle = "#a7f3d0";
+      ctx.font = `500 18px ${FONT}`;
+      ctx.fillText(
+        `策略：${riskLabel} ｜ 全日本金：HK$${bankroll.toLocaleString()} ｜ 800 次蒙地卡羅模擬校準`,
+        M,
+        146
+      );
+      y = 198;
+    } else {
+      // Compact continuation header
+      ctx.fillStyle = "#064e3b";
+      ctx.fillRect(0, 0, PW, 58);
+      ctx.fillStyle = "#fef08a";
+      ctx.font = `700 20px ${FONT}`;
+      ctx.fillText(`HKJC 賽馬模擬投注建議書 · ${meeting.date} ${meeting.venue}`, M, 37);
+      ctx.fillStyle = "#cbd5e1";
+      ctx.font = `500 17px ${FONT}`;
+      ctx.textAlign = "right";
+      ctx.fillText(`${riskLabel} · 總本金 HK$${bankroll.toLocaleString()}`, PW - M, 37);
+      ctx.textAlign = "left";
+      y = 84;
+    }
+  };
+
+  const ensureSpace = (neededH) => {
+    if (y + neededH > PH - 68) {
+      newPage(false);
+    }
+  };
+
+  const drawSectionTitle = (title) => {
+    ensureSpace(56);
+    ctx.fillStyle = "#064e3b";
+    ctx.fillRect(M, y, 7, 30);
+    ctx.fillStyle = "#0f172a";
+    ctx.font = `800 25px ${FONT}`;
+    ctx.fillText(title, M + 18, y + 24);
+    y += 42;
+  };
+
+  // Start Page 1
+  newPage(true);
+
+  // Calculate Totals
+  let singleTotal = 0;
+  for (const r of meeting.races) {
+    const sim = simulations[r.race_no];
+    if (!sim) continue;
+    singleTotal += sim.tickets.reduce((a, t) => a + getStakeFn(t), 0);
+  }
+  const parlayTotal = (parlays || []).reduce((a, p) => a + (p.total_stake || 0), 0);
+
+  // KPI Summary Strip
+  const kpis = [
+    ["全日總本金", `HK$${bankroll.toLocaleString()}`, "#0f172a"],
+    ["單場建議總注碼", `HK$${singleTotal.toLocaleString()}`, "#047857"],
+    ["過關建議總注碼", `HK$${parlayTotal.toLocaleString()}`, "#b45309"],
+    ["全日合計投入", `HK$${(singleTotal + parlayTotal).toLocaleString()}`, "#be123c"],
+  ];
+  const kpiW = (CW - 36) / 4;
+  kpis.forEach(([label, val, col], idx) => {
+    const kx = M + idx * (kpiW + 12);
+    drawRoundedRect(ctx, kx, y, kpiW, 82, 10);
+    ctx.fillStyle = "#f8fafc";
+    ctx.fill();
+    ctx.strokeStyle = "#cbd5e1";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.fillStyle = "#64748b";
+    ctx.font = `600 17px ${FONT}`;
+    ctx.fillText(label, kx + 16, y + 28);
+
+    ctx.fillStyle = col;
+    ctx.font = `800 26px ${MONO}`;
+    ctx.fillText(val, kx + 16, y + 64);
+  });
+  y += 106;
+
+  // Section 1: 全日三大重心馬
+  drawSectionTitle("全日三大重心精選");
+  const topRaces = meeting.races
+    .map((r) => ({ r, h: simulations[r.race_no]?.standings?.[0] }))
+    .filter((x) => x.h)
+    .sort((a, b) => b.h.win_prob - a.h.win_prob)
+    .slice(0, 3);
+
+  const bW = (CW - 24) / 3;
+  topRaces.forEach((item, idx) => {
+    const bx = M + idx * (bW + 12);
+    drawRoundedRect(ctx, bx, y, bW, 114, 10);
+    ctx.fillStyle = "#ecfdf5";
+    ctx.fill();
+    ctx.strokeStyle = "#10b981";
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    ctx.fillStyle = "#047857";
+    ctx.font = `700 16px ${FONT}`;
+    ctx.fillText(`第 ${idx + 1} 重心 · 第 ${item.r.race_no} 場 (${item.r.distance}m)`, bx + 14, y + 28);
+
+    ctx.fillStyle = "#0f172a";
+    ctx.font = `800 23px ${FONT}`;
+    ctx.fillText(`${item.h.number}號 ${item.h.name_zh}（${item.h.jockey}）`, bx + 14, y + 62);
+
+    ctx.fillStyle = "#334155";
+    ctx.font = `600 16px ${FONT}`;
+    ctx.fillText(
+      `勝率 ${item.h.win_prob}% ｜ 上名 ${item.h.place_prob}% ｜ ${item.h.market_odds}倍`,
+      bx + 14,
+      y + 94
+    );
+  });
+  y += 136;
+
+  // Section 2: 過關推薦建議
+  if (parlays && parlays.length) {
+    drawSectionTitle("精選過關推薦建議（All-Up Parlays）");
+    for (const p of parlays) {
+      const legsText = p.legs
+        .map(
+          (l) =>
+            `第${l.race_no}場 ${l.horse_no}號${l.name_zh}(${l.pool === "PLA" ? "位置" : "獨贏"} ${l.odds}x)`
+        )
+        .join("  ×  ");
+      ctx.font = `600 18px ${FONT}`;
+      const legLines = wrapLines(ctx, legsText, CW - 36);
+      ctx.font = `500 16px ${FONT}`;
+      const ratLines = wrapLines(ctx, p.rationale, CW - 36);
+      const cardH = 56 + legLines.length * 26 + ratLines.length * 22 + 22;
+
+      ensureSpace(cardH + 12);
+      drawRoundedRect(ctx, M, y, CW, cardH, 10);
+      ctx.fillStyle = p.total_stake > 0 ? "#fffbeb" : "#f8fafc";
+      ctx.fill();
+      ctx.strokeStyle = p.total_stake > 0 ? "#f59e0b" : "#cbd5e1";
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      // Header line
+      ctx.fillStyle = "#92400e";
+      ctx.font = `800 21px ${FONT}`;
+      ctx.fillText(`【${p.title}】 ${p.formula}`, M + 16, y + 32);
+
+      // Right-aligned stake & expected return
+      ctx.textAlign = "right";
+      ctx.fillStyle = p.total_stake > 0 ? "#b45309" : "#64748b";
+      ctx.font = `800 20px ${MONO}`;
+      const stakeTxt =
+        p.total_stake > 0
+          ? `建議 HK$${p.total_stake}（預計派彩 HK$${p.est_return.toLocaleString()}）`
+          : "保守策略略過";
+      ctx.fillText(stakeTxt, PW - M - 16, y + 32);
+      ctx.textAlign = "left";
+
+      // Legs
+      let cy = y + 60;
+      ctx.fillStyle = "#0f172a";
+      ctx.font = `700 18px ${FONT}`;
+      for (const ln of legLines) {
+        ctx.fillText(ln, M + 16, cy);
+        cy += 26;
+      }
+
+      // Rationale + Stats
+      ctx.fillStyle = "#475569";
+      ctx.font = `500 16px ${FONT}`;
+      for (const ln of ratLines) {
+        ctx.fillText(ln, M + 16, cy + 4);
+        cy += 22;
+      }
+
+      y += cardH + 12;
+    }
+  }
+
+  // Section 3: 逐場詳細投注建議 (R1 .. Rn)
+  drawSectionTitle(`逐場詳細投注建議（共 ${meeting.races.length} 場）`);
+
+  for (const r of meeting.races) {
+    const sim = simulations[r.race_no];
+    if (!sim) continue;
+    const activeTickets = sim.tickets.filter((t) => getStakeFn(t) > 0);
+    const raceTotal = activeTickets.reduce((a, t) => a + getStakeFn(t), 0);
+    const top4 = sim.standings.slice(0, 4);
+    const surfLabel = r.surface && r.surface.includes("全天候") ? "全天候泥地" : "草地";
+
+    // Measure race block height
+    ctx.font = `500 16px ${FONT}`;
+    const sumLines = wrapLines(ctx, sim.summary_zh, CW - 32);
+    const ticketRowsH = activeTickets.length * 46;
+    const blockH = 54 + 44 + sumLines.length * 22 + ticketRowsH + 28;
+
+    ensureSpace(blockH + 16);
+
+    // Outer card
+    drawRoundedRect(ctx, M, y, CW, blockH, 10);
+    ctx.fillStyle = "#ffffff";
+    ctx.fill();
+    ctx.strokeStyle = "#cbd5e1";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Race dark header bar
+    drawRoundedRect(ctx, M, y, CW, 46, 10);
+    ctx.fillStyle = "#064e3b";
+    ctx.fill();
+    // Square off bottom corners of header bar
+    ctx.fillRect(M, y + 36, CW, 10);
+
+    ctx.fillStyle = "#fef08a";
+    ctx.font = `800 20px ${FONT}`;
+    ctx.fillText(
+      `第 ${r.race_no} 場 · ${r.race_name_zh}（${r.race_class} · ${r.distance}米 ${surfLabel} · 步速：${sim.pace_forecast}）`,
+      M + 14,
+      y + 30
+    );
+
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#ffffff";
+    ctx.font = `800 19px ${MONO}`;
+    ctx.fillText(`本場 HK$${raceTotal.toLocaleString()}`, PW - M - 14, y + 30);
+    ctx.textAlign = "left";
+
+    // Top-4 Picks bar
+    let ry = y + 72;
+    ctx.fillStyle = "#f1f5f9";
+    ctx.fillRect(M + 12, y + 52, CW - 24, 34);
+    ctx.fillStyle = "#0f172a";
+    ctx.font = `700 16px ${FONT}`;
+    const top4Txt =
+      "模擬前四：" +
+      top4
+        .map(
+          (s, i) =>
+            `(${i + 1}) ${s.number}號${s.name_zh}[${s.jockey}] 勝${s.win_prob}%/${s.market_odds}x`
+        )
+        .join("   ");
+    ctx.fillText(top4Txt.slice(0, 86), M + 20, ry + 2);
+    ry += 28;
+
+    // Summary text
+    ctx.fillStyle = "#334155";
+    ctx.font = `500 16px ${FONT}`;
+    for (const ln of sumLines) {
+      ctx.fillText(ln, M + 16, ry + 8);
+      ry += 22;
+    }
+    ry += 10;
+
+    // Active Tickets
+    for (const t of activeTickets) {
+      const stake = getStakeFn(t);
+      const evStr = `${t.expected_ev >= 0 ? "+" : ""}${(t.expected_ev * 100).toFixed(1)}%`;
+
+      ctx.fillStyle = "#ecfdf5";
+      drawRoundedRect(ctx, M + 14, ry, 126, 28, 6);
+      ctx.fill();
+      ctx.fillStyle = "#047857";
+      ctx.font = `800 15px ${FONT}`;
+      ctx.fillText(t.pool, M + 22, ry + 20);
+
+      ctx.fillStyle = "#0f172a";
+      ctx.font = `800 18px ${FONT}`;
+      ctx.fillText(t.selection, M + 152, ry + 20);
+
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#b45309";
+      ctx.font = `800 18px ${MONO}`;
+      ctx.fillText(`HK$${stake}`, PW - M - 16, ry + 20);
+      ctx.textAlign = "left";
+
+      ctx.fillStyle = "#64748b";
+      ctx.font = `500 14px ${FONT}`;
+      ctx.fillText(`${t.rationale.slice(0, 68)}（信心：${t.confidence}｜EV ${evStr}）`, M + 152, ry + 39);
+      ry += 46;
+    }
+
+    y += blockH + 14;
+  }
+
+  // Stamp footer & page numbers on all pages
+  const nowStr = new Date().toLocaleString("zh-HK", { hour12: false });
+  pages.forEach((canvas, idx) => {
+    const pctx = canvas.getContext("2d");
+    pctx.strokeStyle = "#e2e8f0";
+    pctx.lineWidth = 1;
+    pctx.beginPath();
+    pctx.moveTo(M, PH - 46);
+    pctx.lineTo(PW - M, PH - 46);
+    pctx.stroke();
+
+    pctx.fillStyle = "#64748b";
+    pctx.font = `500 15px ${FONT}`;
+    pctx.fillText(
+      `⚠️ 本報告由 HKJC 賽馬模擬 App 生成（${nowStr}），模擬與期望值分析僅供參考，請理性投注。`,
+      M,
+      PH - 22
+    );
+    pctx.textAlign = "right";
+    pctx.fillText(`第 ${idx + 1} / ${pages.length} 頁`, PW - M, PH - 22);
+    pctx.textAlign = "left";
+  });
+
+  const blob = buildMultiPagePdfBlob(pages);
+  const safeVenue = (meeting.venue || "HKJC").replace(/\s+/g, "");
+  const fileName = `HKJC_投注建議_${meeting.date}_${safeVenue}.pdf`;
+
+  // Mobile-friendly download / share trigger
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = fileName;
+  a.style.display = "none";
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => {
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }, 4000);
+
+  return { fileName, pageCount: pages.length, sizeBytes: blob.size };
+}
+
+
 
 
 
@@ -2875,6 +3629,11 @@ const els = {
   statusNote: $("statusNote"),
   bestBetsBox: $("bestBetsBox"),
   dailyRacesBox: $("dailyRacesBox"),
+  parlayBox: $("parlayBox"),
+  parlayStakeBadge: $("parlayStakeBadge"),
+  goParlayBtn: $("goParlayBtn"),
+  exportPdfBetBtn: $("exportPdfBetBtn"),
+  exportPdfDailyBtn: $("exportPdfDailyBtn"),
 };
 
 const renderer = new TrackRenderer($("trackCanvas"));
@@ -3094,7 +3853,71 @@ function renderDailyPlan() {
       </div>`);
   }
 
-  els.dTotalStake.textContent = `HK$${grand.toLocaleString()}`;
+  const parlays = buildParlayRecommendations(state.meeting, state.simulations, {
+    bankroll: state.bankroll,
+    risk: state.risk,
+  });
+  const parlayTotal = parlays.reduce((acc, p) => acc + (p.total_stake || 0), 0);
+
+  els.dTotalStake.textContent = `HK$${(grand + parlayTotal).toLocaleString()}`;
+  if (els.parlayStakeBadge) {
+    els.parlayStakeBadge.textContent = `過關建議合計 HK$${parlayTotal.toLocaleString()}`;
+  }
+  if (els.parlayBox) {
+    els.parlayBox.innerHTML = parlays.length
+      ? parlays
+          .map((p) => {
+            const stakeStr =
+              p.total_stake > 0
+                ? p.lines > 1
+                  ? `${p.lines}注×$${p.unit_stake} = HK$${p.total_stake}`
+                  : `HK$${p.total_stake}`
+                : "保守略過";
+            const legsHtml = p.legs
+              .map(
+                (l) => `
+              <div class="parlay-leg" data-jump="${l.race_no}">
+                <div class="p-leg-left">
+                  <span class="p-race-tag">R${l.race_no}</span>
+                  <strong>${l.horse_no}號 ${l.name_zh}</strong>
+                  <span class="muted-xs">(${l.jockey})</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:6px;">
+                  <span class="p-pool-mini">${l.pool === "PLA" ? "位置" : "獨贏"}</span>
+                  <span class="mono" style="color:#facc15;font-weight:800;">${l.odds}x</span>
+                </div>
+              </div>`
+              )
+              .join("");
+            return `
+            <div class="parlay-card ${p.total_stake === 0 ? "skipped" : ""}">
+              <div class="p-head">
+                <div class="p-title-wrap">
+                  <span class="p-title">${p.title}</span>
+                  <span class="p-formula">${p.formula}</span>
+                </div>
+                <span class="t-stake">${stakeStr}</span>
+              </div>
+              <div class="parlay-legs">${legsHtml}</div>
+              <div class="p-metrics">
+                <div><span>過關命中率</span><strong style="color:#4ade80">${p.hit_prob}%</strong></div>
+                <div><span>預計組合賠率</span><strong style="color:#facc15">${p.est_odds}x</strong></div>
+                <div><span>預計最高派彩</span><strong>${p.total_stake > 0 ? `HK$${p.est_return.toLocaleString()}` : "-"}</strong></div>
+              </div>
+              <div class="t-rat">${p.rationale}</div>
+            </div>`;
+          })
+          .join("")
+      : `<div class="panel-card muted-xs">需要至少 2 場賽事方可生成過關推薦。</div>`;
+
+    els.parlayBox.querySelectorAll(".parlay-leg").forEach((el) => {
+      el.addEventListener("click", () => {
+        selectRace(Number(el.dataset.jump));
+        switchTab("tabSim");
+      });
+    });
+  }
+
   els.dailyRacesBox.innerHTML = rows.join("");
 
   topList.sort((a, b) => b.h.win_prob - a.h.win_prob);
@@ -3206,6 +4029,43 @@ els.bankrollInput.addEventListener("change", (e) => {
   if (sim) renderBetting(sim);
   renderDailyPlan();
 });
+
+async function handleExportPdf() {
+  if (!state.meeting) return;
+  setLoading(true, "正在生成高清中文投注建議 PDF（含過關推薦及全部場次）...");
+  await new Promise((r) => setTimeout(r, 40));
+  try {
+    const parlays = buildParlayRecommendations(state.meeting, state.simulations, {
+      bankroll: state.bankroll,
+      risk: state.risk,
+    });
+    const res = await exportBettingPlanPdf({
+      meeting: state.meeting,
+      simulations: state.simulations,
+      parlays,
+      bankroll: state.bankroll,
+      risk: state.risk,
+      getStakeFn: getStake,
+    });
+    els.statusNote.textContent = `已導出 PDF：${res.fileName}（共 ${res.pageCount} 頁，${Math.round(res.sizeBytes / 1024)} KB）`;
+  } catch (err) {
+    console.error("PDF export error:", err);
+    alert(`導出 PDF 失敗：${err.message || err}`);
+  } finally {
+    setLoading(false);
+  }
+}
+
+if (els.goParlayBtn) {
+  els.goParlayBtn.addEventListener("click", () => {
+    switchTab("tabDaily");
+    setTimeout(() => {
+      els.parlayBox?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 60);
+  });
+}
+if (els.exportPdfBetBtn) els.exportPdfBetBtn.addEventListener("click", handleExportPdf);
+if (els.exportPdfDailyBtn) els.exportPdfDailyBtn.addEventListener("click", handleExportPdf);
 
 els.pdfInput.addEventListener("change", async (e) => {
   const file = e.target.files?.[0];
