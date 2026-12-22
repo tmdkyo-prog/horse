@@ -464,6 +464,7 @@ body {
         </div>
         <p id="statusNote" class="muted-xs" style="margin-top:8px;"></p>
         <button id="exportPdfDailyBtn" class="btn-pdf-export">📄 導出完整投注建議 PDF（含過關＋全部場次）</button>
+        <button id="clearSavedBtn" class="btn btn-ghost hidden" style="width:100%;margin-top:8px;font-size:0.74rem;color:#94a3b8;">↺ 清除已儲存排位表（切回預設賽事）</button>
       </div>
 
       <div class="section-subhead">
@@ -1586,9 +1587,9 @@ class TrackRenderer {
 }
 
 /**
- * 100% Client-Side HKJC Monte Carlo Simulation Engine,
- * Calibrated Market Odds Enricher & Betting Advisor.
- * Runs natively on iPhone/Android browsers in < 10ms per race — zero server needed!
+ * 100% Client-Side HKJC Monte Carlo Simulation Engine (v2.0 Pro),
+ * Calibrated Market Odds Enricher, Adaptive Banker/Boxed-Quinella Advisor & All-Up Parlay Recommender.
+ * Runs natively on iPhone/Android browsers in < 15ms per race — zero server needed!
  */
 
 const STANDARD_TIMES = {
@@ -1658,33 +1659,65 @@ function formatHkjcOdds(raw) {
   return Math.min(99, Math.round(clamped / 2) * 2);
 }
 
-function estimateMarketStrength(h) {
-  const validOdds = (h.recent_runs || [])
+function isShaTinStraight(race) {
+  return race.venue === "沙田" && race.distance === 1000 && !(race.surface || "").includes("全天候");
+}
+
+function isAwtRace(race) {
+  return Boolean(race.surface && race.surface.includes("全天候"));
+}
+
+function raceClassNum(race) {
+  if (typeof race.class_num === "number") return race.class_num;
+  const s = String(race.race_class || "");
+  if (s.includes("第一班")) return 1;
+  if (s.includes("第二班")) return 2;
+  if (s.includes("第三班")) return 3;
+  if (s.includes("第四班")) return 4;
+  if (s.includes("第五班")) return 5;
+  return 4;
+}
+
+function estimateMarketStrength(h, race) {
+  const runs = h.recent_runs || [];
+  const validOdds = runs
     .slice(0, 3)
     .map((r) => r.odds)
     .filter((o) => o && o > 1.0);
-  let marketBase = 0.14;
+  let marketBase = 0.13;
   if (validOdds.length) {
     const weights = [0.55, 0.30, 0.15].slice(0, validOdds.length);
     const wSum = weights.reduce((a, b) => a + b, 0);
     const avgLog =
       validOdds.reduce((acc, o, i) => acc + Math.log(o) * weights[i], 0) / wSum;
-    marketBase = Math.exp(-0.72 * avgLog);
+    marketBase = Math.exp(-0.70 * avgLog);
   }
 
   let formBoost = 1.0;
-  if (h.recent_runs && h.recent_runs.length) {
-    const lp = h.recent_runs[0].pos;
-    if (lp === 1) formBoost *= 1.55;
-    else if (lp === 2) formBoost *= 1.32;
-    else if (lp === 3) formBoost *= 1.18;
-    else if (lp >= 10) formBoost *= 0.72;
+  if (runs.length) {
+    const r0 = runs[0];
+    if (r0.time_beaten !== null && r0.time_beaten !== undefined) {
+      if (r0.pos === 1) formBoost *= 1.42;
+      else if (r0.time_beaten <= 0.25) formBoost *= 1.36;
+      else if (r0.time_beaten <= 0.55) formBoost *= 1.18;
+      else if (r0.time_beaten >= 1.40) formBoost *= 0.74;
+    } else {
+      if (r0.pos === 1) formBoost *= 1.45;
+      else if (r0.pos === 2) formBoost *= 1.30;
+      else if (r0.pos === 3) formBoost *= 1.16;
+      else if (r0.pos >= 10) formBoost *= 0.74;
+    }
   }
 
-  const jtFactor = 0.78 + (h.jockey_win_rate || 0.06) * 2.2 + (h.trainer_win_rate || 0.08) * 1.4;
-  const drawFactor = h.draw <= 4 ? 1.08 : h.draw <= 8 ? 0.98 : 0.84;
-  const tdFactor = h.trk_dist_wins >= 2 ? 1.18 : h.trk_dist_wins === 1 ? 1.08 : 0.96;
-  const clsFactor = h.class_change === "↓" ? 1.14 : h.class_change === "↑" ? 0.94 : 1.0;
+  const jtFactor = 0.76 + (h.jockey_win_rate || 0.06) * 2.4 + (h.trainer_win_rate || 0.08) * 1.4;
+  let drawFactor = 1.0;
+  if (isShaTinStraight(race)) {
+    drawFactor = h.draw >= 10 ? 1.12 : h.draw >= 6 ? 1.0 : 0.88;
+  } else {
+    drawFactor = h.draw <= 5 ? 1.06 : h.draw <= 9 ? 0.99 : 0.89;
+  }
+  const tdFactor = h.trk_dist_wins >= 2 ? 1.16 : h.trk_dist_wins === 1 ? 1.08 : (h.trk_dist_places >= 2 ? 1.04 : 0.96);
+  const clsFactor = h.class_change === "↓" ? 1.15 : h.class_change === "↑" ? 0.93 : 1.0;
 
   return Math.max(0.015, marketBase * formBoost * jtFactor * drawFactor * tdFactor * clsFactor);
 }
@@ -1694,7 +1727,7 @@ function enrichMeetingClient(meeting) {
     const strengths = {};
     let total = 0;
     for (const h of race.horses) {
-      const s = estimateMarketStrength(h);
+      const s = estimateMarketStrength(h, race);
       strengths[h.number] = s;
       total += s;
     }
@@ -1706,122 +1739,337 @@ function enrichMeetingClient(meeting) {
     }
   }
   meeting.enrichment_status =
-    `手機離線引擎已完成整合：往績、騎練勝率、檔位統計、從化/傷患及 HKJC 盤口校準（場地：${meeting.going || "好地"}）`;
+    `v2.0 深度分析引擎已整合：勝負時間差、段速締速、場地騎練勝率、同騎練協同、檔位偏差及防走膽校準（${meeting.going || "好地"}）`;
   return meeting;
+}
+
+function scoreSingleRun(run, race) {
+  const awt = isAwtRace(race);
+  const targetTrk = awt ? "泥" : race.venue === "跑馬地" ? "谷" : "田";
+
+  // 1. Relevance weight by surface & distance match
+  let surfMult = 1.0;
+  if (run.track) {
+    if (awt) {
+      surfMult = run.track === "泥" ? 1.55 : 0.55;
+    } else {
+      if (run.track === targetTrk) surfMult = 1.15;
+      else if (run.track === "泥") surfMult = 0.60;
+      else surfMult = 0.86;
+    }
+  }
+  let distMult = 1.0;
+  if (run.distance) {
+    const dDiff = Math.abs(run.distance - race.distance);
+    distMult = dDiff <= 50 ? 1.25 : dDiff <= 250 ? 1.0 : dDiff <= 450 ? 0.85 : 0.70;
+  }
+
+  // 2. Performance score combining EXACT time_beaten + field-size normalized rank
+  const fieldSz = Math.max(6, run.field_size || 12);
+  const rankNorm = 1 - (Math.min(fieldSz, run.pos) - 1) / (fieldSz - 1); // 1.0 for 1st, 0.0 for last
+  let rankPts = -4.0 + rankNorm * 12.2; // [-4.0 .. +8.2]
+
+  let tbPts = rankPts;
+  if (run.time_beaten !== null && run.time_beaten !== undefined) {
+    const tb = run.time_beaten;
+    if (run.pos === 1) tbPts = 8.4;
+    else if (tb <= 0.15) tbPts = 7.4;
+    else if (tb <= 0.35) tbPts = 6.0;
+    else if (tb <= 0.60) tbPts = 4.0;
+    else if (tb <= 0.90) tbPts = 1.8;
+    else if (tb <= 1.25) tbPts = -0.5;
+    else if (tb <= 1.75) tbPts = -2.4;
+    else tbPts = -4.2;
+  }
+
+  // Blend 65% time-beaten (most truthful!) + 35% field-normalized rank
+  let pts = tbPts * 0.65 + rankPts * 0.35;
+
+  // 3. Class differential adjustment (running close in a HIGHER class is huge!)
+  const todayCls = raceClassNum(race);
+  if (typeof run.class_num === "number") {
+    const clsDiff = todayCls - run.class_num; // >0 means past run was in HIGHER class!
+    if (clsDiff >= 0.8 && (run.pos <= 6 || (run.time_beaten !== null && run.time_beaten <= 0.85))) {
+      pts += Math.min(3.4, clsDiff * 2.3);
+    } else if (clsDiff <= -0.8 && run.pos <= 3) {
+      // Won/placed in a WEAKER class -> discount slightly
+      pts -= Math.min(2.0, Math.abs(clsDiff) * 1.1);
+    }
+  }
+
+  // 4. Market-backed close run (HKJC smart money confirmation)
+  if (run.odds && run.odds <= 6.5 && (run.pos <= 5 || (run.time_beaten !== null && run.time_beaten <= 0.65))) {
+    pts += 1.4;
+  } else if (run.odds && run.odds >= 45 && run.pos <= 3) {
+    // Huge longshot fluke slightly regressed toward mean
+    pts -= 1.0;
+  }
+
+  return { pts, relWeight: surfMult * distMult };
 }
 
 function computeHorsePower(h, race, avgRating) {
   let score = 65.0;
   const reasons = [];
+  const awt = isAwtRace(race);
+  const runs = h.recent_runs || [];
 
-  score += (h.rating - avgRating) * 0.45;
-  score += (125 - h.weight) * 0.14;
+  // 1. Handicap Efficiency (FIX: do NOT give top-weights a free rating bonus! Rating is already carried as weight)
+  const weightEdge = Math.max(-1.6, Math.min(2.2, (125 - h.weight) * 0.14));
+  score += weightEdge;
   if (h.jockey_allowance <= -7) {
-    score += 1.0;
-    reasons.push("減7磅輕磅着數");
+    score += 1.1;
+    reasons.push(`減${Math.abs(h.jockey_allowance)}磅輕磅着數`);
+  } else if (h.jockey_allowance <= -5) {
+    score += 0.65;
   }
+
+  // Rating drop from recent peak (well-handicapped improver!)
+  const recentRatings = runs.slice(0, 5).map((r) => r.rating).filter((x) => x > 10);
+  if (recentRatings.length) {
+    const peakRtg = Math.max(...recentRatings);
+    const drop = peakRtg - h.rating;
+    if (drop >= 4) {
+      score += Math.min(2.4, drop * 0.32);
+      reasons.push(`評分回落${drop}分有利`);
+    }
+  }
+
+  // Post-win handicap penalty check (last-start winner slapped with +6+ pts often regresses unless dominant)
+  if (runs.length && runs[0].pos === 1 && runs[0].rating && h.rating - runs[0].rating >= 6) {
+    const domKick = runs[0].sectional_edge !== null && runs[0].sectional_edge >= 0.45;
+    if (!domKick) {
+      score -= 1.35;
+    }
+  }
+
   if (h.class_change === "↓") {
-    score += 2.6;
+    score += 2.8;
     reasons.push("降班作戰有利");
   } else if (h.class_change === "↑") {
-    score -= 1.1;
+    score -= 1.2;
     reasons.push("升班考驗");
   }
 
-  const runs = h.recent_runs || [];
+  // 2. Time-Beaten + Surface/Distance/Class-Weighted Recent Form
+  let goodRecentCount = 0;
+  let volatilityPenalty = 0;
   if (runs.length) {
-    const weights = [0.40, 0.26, 0.16, 0.11, 0.07];
-    let formPts = 0, wSum = 0;
-    runs.slice(0, 5).forEach((run, idx) => {
-      const w = weights[idx];
-      wSum += w;
-      let pts = -4.2;
-      if (run.pos === 1) pts = 9.5;
-      else if (run.pos === 2) pts = 6.8;
-      else if (run.pos === 3) pts = 4.6;
-      else if (run.pos === 4) pts = 2.6;
-      else if (run.pos <= 6) pts = 0.5;
-      else if (run.pos <= 9) pts = -2.0;
-      formPts += pts * w;
-    });
-    score += (formPts / Math.max(0.01, wSum)) * 1.15;
-    if (runs[0].pos <= 2) reasons.push(`上仗跑第${runs[0].pos}近況勇銳`);
-    else if (runs.length >= 2 && runs[0].pos <= 4 && runs[1].pos <= 4) reasons.push("近仗走勢準繩");
+    const recencyW = [0.42, 0.26, 0.16, 0.10, 0.06];
+    let weightedPts = 0;
+    let wSum = 0;
+    const runScores = [];
 
-    const l400 = runs.slice(0, 3).map((r) => r.last_400m).filter(Boolean);
-    if (l400.length) {
-      const avg400 = l400.reduce((a, b) => a + b, 0) / l400.length;
-      const base400 = BASE_LAST_400[race.distance] || 23.4;
-      const kick = Math.max(-3.5, Math.min(4.5, (base400 - avg400) * 2.2));
+    runs.slice(0, 5).forEach((run, idx) => {
+      const { pts, relWeight } = scoreSingleRun(run, race);
+      const w = recencyW[idx] * relWeight;
+      weightedPts += pts * w;
+      wSum += w;
+      runScores.push(pts);
+      if (run.pos <= 4 || (run.time_beaten !== null && run.time_beaten <= 0.55)) {
+        goodRecentCount++;
+      }
+    });
+
+    const avgForm = weightedPts / Math.max(0.01, wSum);
+    score += avgForm * 1.25;
+
+    // Consistency bonus (KEY for separating true BANKERS from volatile LEGS!)
+    if (runs.length >= 3 && goodRecentCount >= 3) {
+      score += 2.2;
+      reasons.push(`近${Math.min(5, runs.length)}仗${goodRecentCount}次接近極穩健`);
+    } else if (runs[0].pos <= 2 || (runs[0].time_beaten !== null && runs[0].time_beaten <= 0.25)) {
+      reasons.push(`上仗僅負/跑第${runs[0].pos}狀態勇銳`);
+    } else if (runs.length >= 2 && runs[0].pos <= 4 && runs[1].pos <= 4) {
+      reasons.push("近兩仗走勢準繩");
+    }
+
+    // Measure run-to-run score dispersion for horse-specific Monte Carlo sigma!
+    if (runScores.length >= 2) {
+      const meanS = runScores.reduce((a, b) => a + b, 0) / runScores.length;
+      const variance = runScores.reduce((a, b) => a + (b - meanS) ** 2, 0) / runScores.length;
+      volatilityPenalty = Math.min(2.4, Math.sqrt(variance) * 0.35);
+    }
+
+    // Relative Sectional Kick (Going-Adjusted: race_last_400m - horse_last_400m)
+    const edges = runs.slice(0, 3).map((r) => r.sectional_edge).filter((v) => v !== null && v !== undefined);
+    if (edges.length) {
+      const avgEdge = edges.reduce((a, b) => a + b, 0) / edges.length;
+      const kick = Math.max(-3.0, Math.min(4.0, avgEdge * 3.8));
       score += kick;
-      if (kick >= 1.4) reasons.push("末段締速強橫");
+      if (kick >= 1.3) reasons.push("末段相對締速強橫");
+    } else {
+      const l400 = runs.slice(0, 3).map((r) => r.last_400m).filter(Boolean);
+      if (l400.length) {
+        const avg400 = l400.reduce((a, b) => a + b, 0) / l400.length;
+        const base400 = BASE_LAST_400[race.distance] || 23.4;
+        const kick = Math.max(-3.0, Math.min(3.8, (base400 - avg400) * 2.0));
+        score += kick;
+        if (kick >= 1.3) reasons.push("末段締速強橫");
+      }
+    }
+
+    // Past wide-draw excuse -> inside draw upgrade!
+    if (!isShaTinStraight(race) && runs[0].draw && runs[0].draw >= 10 && h.draw <= 5) {
+      if (runs[0].pos <= 6 || (runs[0].time_beaten !== null && runs[0].time_beaten <= 0.75)) {
+        score += 1.4;
+        reasons.push(`外檔蝕位轉內檔(${h.draw}檔)`);
+      }
+    }
+
+    // Fitness / Freshness cycle
+    const dAgo = runs[0].days_ago;
+    if (dAgo !== null && dAgo !== undefined) {
+      if (dAgo >= 14 && dAgo <= 35) score += 0.65;
+      else if (dAgo > 90) {
+        score -= 1.1;
+        volatilityPenalty += 1.2;
+      }
     }
   } else {
-    score -= 1.5;
-    reasons.push("初出馬潛質待觀察");
+    // First-starter: uncertain -> penalize banker consistency slightly (higher sigma!)
+    score -= 2.0;
+    volatilityPenalty = 2.6;
+    reasons.push("初出馬潛質未明");
   }
 
+  // 3. Track / Distance / Surface Proof (CRITICAL on AWT & specialized distances!)
   if (h.trk_dist_wins >= 2) {
-    score += 4.2;
+    score += awt ? 5.2 : 4.2;
     reasons.push(`同場同程${h.trk_dist_wins}捷專家`);
   } else if (h.trk_dist_wins === 1) {
-    score += 2.4;
+    score += awt ? 3.2 : 2.5;
     reasons.push("曾勝同場同程");
   } else if (h.trk_dist_places >= 2) {
-    score += 1.6;
+    score += awt ? 2.4 : 1.8;
     reasons.push("同程上名穩健");
   } else if (h.track_wins >= 1) {
-    score += 1.1;
-    const surfLabel = race.surface && race.surface.includes("全天候")
-      ? "泥地跑道"
-      : race.venue === "沙田" ? "沙田草地" : "谷草場地";
+    score += awt ? 2.2 : 1.1;
+    const surfLabel = awt ? "泥地跑道" : race.venue === "沙田" ? "沙田草地" : "谷草場地";
     reasons.push(`適應${surfLabel}`);
+  } else if (awt && h.track_starts === 0) {
+    // Unproven on All Weather Track (dirt)!
+    score -= 1.6;
+    volatilityPenalty += 1.4;
   }
 
+  if ((h.dist_wins || 0) >= 1 && h.trk_dist_wins === 0) {
+    score += 0.9;
+  }
+  if ((h.same_class_wins || 0) >= 1) {
+    score += 0.85;
+  }
+
+  // 4. Jockey-Horse & Jockey-Trainer Synergy + First-Time Gear
+  if ((h.same_jockey_wins || 0) >= 1) {
+    score += 1.45;
+    reasons.push(`${h.jockey}騎過贏馬合拍`);
+  } else if ((h.same_jockey_places || 0) >= 2) {
+    score += 0.75;
+  }
+
+  if ((h.jt_combo_starts || 0) >= 8) {
+    const comboWr = (h.jt_combo_wins || 0) / h.jt_combo_starts;
+    const comboPr = (h.jt_combo_places || 0) / h.jt_combo_starts;
+    if (comboWr >= 0.16) {
+      score += 1.35;
+      reasons.push("騎練黃金組合");
+    } else if (comboPr >= 0.35) {
+      score += 0.75;
+    }
+  }
+
+  const gStr = String(h.gear || "");
+  if (/\bB1\b/.test(gStr)) {
+    score += 1.25;
+    reasons.push("初戴眼罩(B1)留意");
+  } else if (/\b(?:TT1|CP1|P1|XB1|V1)\b/.test(gStr)) {
+    score += 0.75;
+  }
+
+  // 5. Accurate Track-Specific Draw Bias (Bayesian-shrunk C1 + Sha Tin 1000m Straight fix!)
   const ds = (race.draw_stats || []).find((d) => d.draw === h.draw);
-  if (ds) {
-    const edge = Math.max(-3.8, Math.min(3.2, (ds.win_rate - 8.3) * 0.14 + (ds.place_rate - 25.0) * 0.08));
+  const fieldLen = Math.max(8, (race.horses || []).length);
+  const expectedWr = 100 / fieldLen;
+  const expectedPr = 300 / fieldLen;
+
+  if (ds && ds.starts >= 5) {
+    // Shrink small-sample C1 draw rates smoothly toward field average
+    const shrink = ds.starts / (ds.starts + 18);
+    const adjWr = ds.win_rate * shrink + expectedWr * (1 - shrink);
+    const adjPr = ds.place_rate * shrink + expectedPr * (1 - shrink);
+    const edge = Math.max(-3.0, Math.min(2.8, (adjWr - expectedWr) * 0.16 + (adjPr - expectedPr) * 0.08));
     score += edge;
-    if (edge >= 1.2) reasons.push(`${h.draw}檔數據有利`);
-    else if (edge <= -1.6) reasons.push(`排${h.draw}檔外檔吃虧`);
+    if (edge >= 1.1) reasons.push(`${h.draw}檔數據有利`);
+    else if (edge <= -1.4) reasons.push(`排${h.draw}檔檔位吃虧`);
+  } else if (isShaTinStraight(race)) {
+    // Sha Tin 1000m straight: outside stands-side rail (9-14) is a major edge!
+    if (h.draw >= 11) {
+      score += 1.8;
+      reasons.push(`直路賽外檔(${h.draw}檔)佔優`);
+    } else if (h.draw >= 8) {
+      score += 0.8;
+    } else if (h.draw <= 4) {
+      score -= 1.3;
+      reasons.push(`直路賽內檔(${h.draw}檔)吃虧`);
+    }
   } else {
-    if (h.draw <= 4) score += 1.2;
-    else if (h.draw >= 11) score -= 1.8;
+    if (h.draw <= 4) score += 1.1;
+    else if (h.draw >= 11) score -= 1.5;
   }
 
-  const jScore = Math.max(-2.5, Math.min(5.5, (h.jockey_win_rate - 0.07) * 28 + (h.jockey_place_rate - 0.22) * 8));
+  // 6. Venue/Surface-Specific Jockey & Trainer Power + 30-Day Hot Streak
+  const jScore = Math.max(-2.5, Math.min(5.5, (h.jockey_win_rate - 0.07) * 28 + (h.jockey_place_rate - 0.22) * 9));
   const tScore = Math.max(-2.0, Math.min(3.5, (h.trainer_win_rate - 0.08) * 20 + (h.trainer_place_rate - 0.23) * 6));
-  score += jScore + tScore;
-  if (h.jockey_win_rate >= 0.12) reasons.push(`${h.jockey}手風順`);
+  let hotForm = 0;
+  if (typeof h.jockey_recent30_rate === "number") {
+    hotForm += Math.max(-0.9, Math.min(1.5, (h.jockey_recent30_rate - h.jockey_win_rate) * 9));
+  }
+  if (typeof h.trainer_recent30_rate === "number") {
+    hotForm += Math.max(-0.6, Math.min(1.1, (h.trainer_recent30_rate - h.trainer_win_rate) * 7));
+  }
+  score += jScore + tScore + hotForm;
+  if (h.jockey_win_rate >= 0.13) reasons.push(`${h.jockey}此場地手風順`);
 
+  // 7. Pace Scenario Fit
   const pace = race.pace_forecast || "中等";
   if (pace === "快" || pace === "中等偏快") {
     if (h.running_style === "後上") {
-      score += 1.6;
+      score += 1.5;
       reasons.push("快步速利後上");
-    } else if (h.running_style === "居中") score += 0.9;
-    else if (h.running_style === "領放") score -= 1.2;
+    } else if (h.running_style === "居中") score += 0.8;
+    else if (h.running_style === "領放") score -= 1.1;
   } else if (pace === "慢" || pace === "中等偏慢") {
     if (h.running_style === "領放" || h.running_style === "前置") {
-      score += 1.8;
+      score += 1.6;
       reasons.push("慢步速佔先機");
-    } else if (h.running_style === "後上") score -= 1.3;
+    } else if (h.running_style === "後上") score -= 1.2;
   }
 
-  if (h.conghua_trained) score += 0.75;
+  // 8. Conghua & Veterinary Health Flags
+  if (h.conghua_trained) score += 0.7;
   if (h.vet_flag) {
-    if (h.vet_flag.includes("流鼻血") || h.vet_flag.includes("喘鳴")) {
-      score -= 2.4;
-      reasons.push("曾有健康紀錄");
-    } else if (h.vet_flag.includes("心律不正") || h.vet_flag.includes("韌帶")) {
-      score -= 1.4;
+    if (h.vet_flag.includes("流鼻血") || h.vet_flag.includes("大量血液") || h.vet_flag.includes("喘鳴")) {
+      score -= 2.8;
+      volatilityPenalty += 1.6;
+      reasons.push("曾有氣管/健康紀錄");
+    } else if (h.vet_flag.includes("不良於行") || h.vet_flag.includes("受傷") || h.vet_flag.includes("心律")) {
+      score -= 1.8;
+      volatilityPenalty += 1.0;
+    } else if (h.vet_flag.includes("表現難以接受") || h.vet_flag.includes("並無出賽")) {
+      score -= 1.5;
+      volatilityPenalty += 1.4;
     }
   }
+
+  // Horse-specific consistency sigma (consistent bankers ~8.4, erratic longshots ~12.4)
+  const baseSigma = 9.4 - Math.min(1.4, goodRecentCount * 0.35) + volatilityPenalty;
+  const horseSigma = Math.max(7.8, Math.min(12.8, Math.round(baseSigma * 100) / 100));
 
   const comment = reasons.length
     ? reasons.slice(0, 3).join("；")
     : `${h.running_style}跑法，評分${h.rating}分具競爭力`;
-  return { score: Math.round(score * 100) / 100, comment };
+  return { score: Math.round(score * 100) / 100, sigma: horseSigma, comment };
 }
 
 function roundStake(amt, min = 10) {
@@ -1830,14 +2078,26 @@ function roundStake(amt, min = 10) {
 }
 
 function buildTickets(standings, pairQ, numSim, bankrollPerRace) {
-  if (standings.length < 4) return [];
+  if (standings.length < 4) return { tickets: [], isTightRace: false, banker: standings[0] };
+
+  // Banker Reliability Ranking: favors high Q + Place consistency (solves "膽唔中、腳有中"!)
+  const byReliability = [...standings].sort(
+    (a, b) => (b.place_prob * 0.58 + b.q_prob * 0.42) - (a.place_prob * 0.58 + a.q_prob * 0.42)
+  );
+  const byPlace = [...standings].sort((a, b) => b.place_prob - a.place_prob || b.q_prob - a.q_prob);
+
   const [top1, top2, top3, top4] = standings;
-  const valCand = [...standings.slice(0, 7)]
-    .filter((s) => s.place_prob >= 20)
-    .sort((a, b) => b.ev - a.ev)[0] || top2;
-  const darkHorse = [...standings.slice(1, 8)]
-    .filter((s) => s.market_odds >= 10 && s.place_prob >= 18)
-    .sort((a, b) => b.ev - a.ev)[0] || top4;
+  const banker = byReliability[0];
+  const bestPlace = byPlace[0];
+
+  // Detect whether this is a clear banker race vs a tight/open scramble (especially 14-horse Sha Tin races!)
+  const winGap = top1.win_prob - top2.win_prob;
+  const isTightRace = banker.place_prob < 46.0 && top1.win_prob < 21.0 && winGap < 4.5;
+
+  const darkHorse =
+    [...standings.slice(1, 8)]
+      .filter((s) => s.market_odds >= 9 && s.place_prob >= 18)
+      .sort((a, b) => b.ev - a.ev)[0] || top4;
 
   let bestQProb = 0.08;
   for (const cnt of Object.values(pairQ)) {
@@ -1846,25 +2106,116 @@ function buildTickets(standings, pairQ, numSim, bankrollPerRace) {
   }
 
   const unit = Math.max(10, bankrollPerRace / 10);
-  const winPick = top1.ev >= -0.05 ? top1 : valCand;
-  const plaPick = darkHorse.ev >= 0.15 && darkHorse.place_prob >= 28 ? darkHorse : top1;
-  const plaEv = Math.round(((plaPick.place_prob / 100) * Math.max(1.3, plaPick.market_odds * 0.30) - 1) * 1000) / 1000;
 
-  const legsQ = [top2, top3, top4].map((s) => s.number).filter((n) => n !== top1.number).slice(0, 3);
+  // FIX #1: WIN pick ALWAYS stays among Top-2 true contenders (never hijacked by a 7% noisy longshot!)
+  const winPick =
+    top2.win_prob >= top1.win_prob - 3.0 && top2.ev > top1.ev + 0.12 ? top2 : top1;
+
+  // FIX #2: PLA pick ALWAYS picks the highest place_prob (most reliable top-3 horse!)
+  const plaPick = bestPlace;
+  const plaEv =
+    Math.round(((plaPick.place_prob / 100) * Math.max(1.25, 1 + (plaPick.market_odds - 1) * 0.24) - 1) * 1000) / 1000;
+
+  // Legs ordered by reliability (excluding banker)
+  const legsForBanker = byReliability
+    .filter((s) => s.number !== banker.number)
+    .slice(0, 3)
+    .map((s) => s.number);
+
+  const box4Nums = byReliability.slice(0, 4).map((s) => s.number);
+  const box4Labels = box4Nums.join(", ");
+
+  const qplLegs = [
+    ...new Set(
+      [...byReliability.filter((s) => s.number !== bestPlace.number).slice(0, 2).map((s) => s.number), darkHorse.number]
+        .filter((n) => n !== bestPlace.number)
+    ),
+  ].slice(0, 3);
+
   const qEv = Math.round((bestQProb * Math.max(4.5, top1.market_odds * top2.market_odds * 0.38) - 1) * 1000) / 1000;
+  const qplEv = Math.round(((bestPlace.place_prob / 100) * (byPlace[1].place_prob / 100) * 4.5 - 1) * 1000) / 1000;
+  const tceEv = Math.round(Math.max(0.05, (top1.win_prob / 100) * 1.6 - 0.10) * 1000) / 1000;
 
-  const qplLegs = [...new Set([top2.number, top3.number, darkHorse.number].filter((n) => n !== top1.number))].slice(0, 3);
-  const qplEv = Math.round(((top1.place_prob / 100) * (top2.place_prob / 100) * 4.8 - 1) * 1000) / 1000;
-  const tceEv = Math.round(Math.max(0.05, (top1.win_prob / 100) * 1.6 - 0.12) * 1000) / 1000;
+  const qinTicket = isTightRace
+    ? {
+        pool: "連贏 QIN（複式防走膽）",
+        selection: `${box4Labels} 號 四駒複式互串（6注）`,
+        horses: box4Nums,
+        confidence: "中（混戰防走膽）",
+        expected_ev: qEv,
+        stake_conservative: roundStake(unit * 0.6) * 6,
+        stake_balanced: roundStake(unit * 1.0) * 6,
+        stake_aggressive: roundStake(unit * 1.5) * 6,
+        rationale: `本場前四實力極為接近（頭選勝率僅 ${top1.win_prob}%），為免單膽失準「中腳唔中膽」，自動改用四駒複式互串覆蓋全部 6 個頭二名組合！`,
+      }
+    : {
+        pool: "連贏 QIN",
+        selection: `${banker.number}號 ${banker.name_zh} 穩膽拖 ${legsForBanker.join(", ")} 號（3注）`,
+        horses: [banker.number, ...legsForBanker],
+        confidence: banker.q_prob >= 36 ? "高" : "中",
+        expected_ev: qEv,
+        stake_conservative: roundStake(unit * 1.0) * 3,
+        stake_balanced: roundStake(unit * 2.0) * 3,
+        stake_aggressive: roundStake(unit * 3.0) * 3,
+        rationale: `以全場入圍最穩定嘅 ${banker.number}號做重心膽（入Q率 ${banker.q_prob}%、上名率 ${banker.place_prob}%），拖次選 ${legsForBanker.join(", ")} 號。`,
+      };
 
-  return [
+  const qplTicket = isTightRace
+    ? {
+        pool: "位置Q QPL（複式）",
+        selection: `${box4Labels} 號 四駒複式互串（6注）`,
+        horses: box4Nums,
+        confidence: "高（高容錯）",
+        expected_ev: qplEv,
+        stake_conservative: roundStake(unit * 0.8) * 6,
+        stake_balanced: roundStake(unit * 1.0) * 6,
+        stake_aggressive: roundStake(unit * 1.0) * 6,
+        rationale: `混戰場次用四駒位置Q互串，只要四駒中有任何兩駒入三甲即收錢，大幅提升防走膽命中率（兼顧黑馬 ${darkHorse.number}號）。`,
+      }
+    : {
+        pool: "位置Q QPL",
+        selection: `${bestPlace.number}號 ${bestPlace.name_zh} 膽拖 ${qplLegs.join(", ")} 號（${qplLegs.length}注）`,
+        horses: [bestPlace.number, ...qplLegs],
+        confidence: "高",
+        expected_ev: qplEv,
+        stake_conservative: roundStake(unit * 1.5) * qplLegs.length,
+        stake_balanced: roundStake(unit * 1.5) * qplLegs.length,
+        stake_aggressive: roundStake(unit * 1.0) * qplLegs.length,
+        rationale: `以三甲上名率最高嘅 ${bestPlace.number}號（${bestPlace.place_prob}%）做膽，兼顧冷腳 ${darkHorse.number}號 ${darkHorse.name_zh}（${darkHorse.market_odds}倍）爆入三甲。`,
+      };
+
+  const tceTicket = isTightRace
+    ? {
+        pool: "三重彩 TCE（雙膽）",
+        selection: `${box4Nums[0]}, ${box4Nums[1]}號 雙膽複式拖 ${box4Nums[2]}, ${box4Nums[3]} 號（12注）`,
+        horses: box4Nums,
+        confidence: "搏冷",
+        expected_ev: tceEv,
+        stake_conservative: 0,
+        stake_balanced: 60,
+        stake_aggressive: 120,
+        rationale: `混戰場次採用雙膽防走膽策略，只要 ${box4Nums[0]}、${box4Nums[1]} 號包辦其中兩席即有機會中三重彩。`,
+      }
+    : {
+        pool: "三重彩 TCE",
+        selection: `${banker.number}號 單膽複式拖 ${legsForBanker.join(", ")} 號（6注）`,
+        horses: [banker.number, ...legsForBanker],
+        confidence: "搏冷",
+        expected_ev: tceEv,
+        stake_conservative: 0,
+        stake_balanced: 60,
+        stake_aggressive: roundStake(Math.max(20, unit)) * 6,
+        rationale: `刀仔鋸大樹策略：睇好穩膽 ${banker.number}號跑出，配 ${legsForBanker.join(", ")} 號爭三甲。`,
+      };
+
+  const tickets = [
     {
       pool: "獨贏 WIN",
       selection: `${winPick.number}號 ${winPick.name_zh}`,
       horses: [winPick.number],
       confidence: winPick.win_prob >= 22 ? "高" : "中",
       expected_ev: winPick.ev,
-      stake_conservative: roundStake(unit * 1.5),
+      stake_conservative: isTightRace ? roundStake(unit * 1.0) : roundStake(unit * 1.5),
       stake_balanced: roundStake(unit * 2.5),
       stake_aggressive: roundStake(unit * 4.0),
       rationale: `模擬勝率 ${winPick.win_prob}%（合理賠率 ${winPick.fair_odds} 倍 vs 盤口 ${winPick.market_odds} 倍），EV ${winPick.ev >= 0 ? "+" : ""}${(winPick.ev * 100).toFixed(1)}%。`,
@@ -1873,47 +2224,19 @@ function buildTickets(standings, pairQ, numSim, bankrollPerRace) {
       pool: "位置 PLA",
       selection: `${plaPick.number}號 ${plaPick.name_zh}`,
       horses: [plaPick.number],
-      confidence: plaPick.place_prob >= 45 ? "高" : "中",
+      confidence: plaPick.place_prob >= 48 ? "高" : "中",
       expected_ev: plaEv,
       stake_conservative: roundStake(unit * 3.0),
       stake_balanced: roundStake(unit * 2.5),
       stake_aggressive: roundStake(unit * 1.5),
-      rationale: `模擬三甲上名率達 ${plaPick.place_prob}%，屬於本場最穩陣嘅入圍膽材。`,
+      rationale: `全場最高三甲上名率（${plaPick.place_prob}%），表現最穩定嘅位置首選膽材。`,
     },
-    {
-      pool: "連贏 QIN",
-      selection: `${top1.number}號 ${top1.name_zh} 膽拖 ${legsQ.join(", ")} 號（3注）`,
-      horses: [top1.number, ...legsQ],
-      confidence: top1.q_prob >= 36 ? "高" : "中",
-      expected_ev: qEv,
-      stake_conservative: roundStake(unit * 1.0) * 3,
-      stake_balanced: roundStake(unit * 2.0) * 3,
-      stake_aggressive: roundStake(unit * 3.0) * 3,
-      rationale: `以 ${top1.number}號做重心膽（入Q率 ${top1.q_prob}%），拖次選 ${legsQ.join(", ")} 號覆蓋主要劇本。`,
-    },
-    {
-      pool: "位置Q QPL",
-      selection: `${top1.number}號 膽拖 ${qplLegs.join(", ")} 號（${qplLegs.length}注）`,
-      horses: [top1.number, ...qplLegs],
-      confidence: "高",
-      expected_ev: qplEv,
-      stake_conservative: roundStake(unit * 1.5) * qplLegs.length,
-      stake_balanced: roundStake(unit * 1.5) * qplLegs.length,
-      stake_aggressive: roundStake(unit * 1.0) * qplLegs.length,
-      rationale: `容錯率高，兼顧半冷/黑馬 ${darkHorse.number}號 ${darkHorse.name_zh}（盤口 ${darkHorse.market_odds} 倍）爆入三甲。`,
-    },
-    {
-      pool: "三重彩 TCE",
-      selection: `${top1.number}號 單膽複式拖 ${legsQ.join(", ")} 號（6注）`,
-      horses: [top1.number, ...legsQ],
-      confidence: "搏冷",
-      expected_ev: tceEv,
-      stake_conservative: 0,
-      stake_balanced: 60,
-      stake_aggressive: roundStake(Math.max(20, unit)) * 6,
-      rationale: `刀仔鋸大樹策略：睇好 ${top1.number}號勝出，配 ${legsQ.join(", ")} 號爭亞季軍。`,
-    },
+    qinTicket,
+    qplTicket,
+    tceTicket,
   ];
+
+  return { tickets, isTightRace, banker };
 }
 
 function generateReplayFrames(race, finishOrder, finishGaps, seed) {
@@ -2059,16 +2382,18 @@ function simulateRaceClient(race, { numSimulations = 800, bankrollPerRace = 200,
   for (let c = 0; c < seedStr.length; c++) {
     nameHash = (nameHash * 31 + seedStr.charCodeAt(c)) >>> 0;
   }
-  const baseSeed = (20261216 + race.race_no * 137 + (nameHash % 100000)) >>> 0;
+  const baseSeed = (20261222 + race.race_no * 137 + (nameHash % 100000)) >>> 0;
   const rng = makeRng(baseSeed);
   const horses = race.horses || [];
   const avgRating = horses.reduce((a, h) => a + h.rating, 0) / Math.max(1, horses.length);
 
   const powerMap = {};
+  const sigmaMap = {};
   const commentMap = {};
   for (const h of horses) {
     const res = computeHorsePower(h, race, avgRating);
     powerMap[h.number] = res.score;
+    sigmaMap[h.number] = res.sigma;
     commentMap[h.number] = res.comment;
   }
 
@@ -2080,14 +2405,18 @@ function simulateRaceClient(race, { numSimulations = 800, bankrollPerRace = 200,
     top4[h.number] = 0;
   }
 
+  const straight1000 = isShaTinStraight(race);
+  const wideDrawThreshold = race.venue === "沙田" && race.distance >= 1400 ? 12 : 10;
+
   const sampledRuns = [];
   for (let i = 0; i < numSimulations; i++) {
-    const paceShock = rng.gauss(0, 1.35);
+    const paceShock = rng.gauss(0, 1.4);
     const perf = horses.map((h) => {
-      const sens = h.running_style === "領放" ? -0.85 : h.running_style === "前置" ? -0.35 : h.running_style === "居中" ? 0.35 : 0.90;
-      const noise = rng.gauss(0, 10.5);
-      const trouble = h.running_style === "後上" && rng.random() < 0.14 ? -2.8 : 0;
-      const wide = h.draw >= 10 && rng.random() < 0.25 ? -2.0 : 0;
+      const sens =
+        h.running_style === "領放" ? -0.85 : h.running_style === "前置" ? -0.35 : h.running_style === "居中" ? 0.35 : 0.90;
+      const noise = rng.gauss(0, sigmaMap[h.number] || 9.8);
+      const trouble = h.running_style === "後上" && rng.random() < 0.13 ? -2.6 : 0;
+      const wide = !straight1000 && h.draw >= wideDrawThreshold && rng.random() < 0.22 ? -1.8 : 0;
       return { val: powerMap[h.number] + paceShock * sens + noise + trouble + wide, num: h.number };
     });
 
@@ -2174,10 +2503,13 @@ function simulateRaceClient(race, { numSimulations = 800, bankrollPerRace = 200,
   }
 
   const { duration, frames, replayFinish } = generateReplayFrames(race, repRun.order, repRun.gaps, replaySeed);
-  const tickets = buildTickets(standings, pairQ, numSimulations, bankrollPerRace);
+  const { tickets, isTightRace, banker } = buildTickets(standings, pairQ, numSimulations, bankrollPerRace);
   const p1 = standings[0], p2 = standings[1], p3 = standings[2];
   const dark = standings.slice(1, 8).find((s) => s.tag === "冷門黑馬" || s.tag === "半冷值搏") || p3;
-  const summary_zh = `第${race.race_no}場（${race.race_class} ${race.distance}米，步速：${race.pace_forecast}）：模擬以 ${p1.number}號「${p1.name_zh}」評分最高（勝率 ${p1.win_prob}%、上名率 ${p1.place_prob}%），對手留意 ${p2.number}號「${p2.name_zh}」及 ${p3.number}號「${p3.name_zh}」；值搏冷門可博 ${dark.number}號「${dark.name_zh}」（${dark.market_odds}倍）。`;
+  const patternNote = isTightRace
+    ? "【⚔️ 混戰防走膽格局：建議四駒複式互串】"
+    : `【🎯 穩膽格局：${banker.number}號「${banker.name_zh}」上名率 ${banker.place_prob}%】`;
+  const summary_zh = `${patternNote} 第${race.race_no}場（${race.race_class} ${race.distance}米，步速：${race.pace_forecast}）：首選 ${p1.number}號「${p1.name_zh}」（勝率 ${p1.win_prob}%、上名率 ${p1.place_prob}%），對手留意 ${p2.number}號「${p2.name_zh}」及 ${p3.number}號「${p3.name_zh}」；冷腳可博 ${dark.number}號「${dark.name_zh}」（${dark.market_odds}倍）。`;
 
   return {
     race_no: race.race_no,
@@ -2189,6 +2521,7 @@ function simulateRaceClient(race, { numSimulations = 800, bankrollPerRace = 200,
     course: race.course,
     going: race.going,
     pace_forecast: race.pace_forecast,
+    is_tight_race: isTightRace,
     num_simulations: numSimulations,
     seed: replaySeed,
     standings,
@@ -2205,8 +2538,8 @@ function estPlaceOdds(winOdds) {
 }
 
 /**
- * Generate HKJC All-Up (過關) Parlay Recommendations across all races of the meeting.
- * Supports PLA 2x1, PLA 3x1, WIN 2x1, WIN 3x4 (4 lines), and Value Longshot WIN 3x1.
+ * Generate HKJC All-Up (過關) Parlay Recommendations prioritized by Banker Dominance & Place Consistency
+ * (avoids fragile coin-flip races for bankers!).
  */
 function buildParlayRecommendations(meeting, simulations, { bankroll = 1800, risk = "balanced" } = {}) {
   const races = (meeting?.races || []).filter((r) => simulations[r.race_no]?.standings?.length >= 3);
@@ -2216,20 +2549,18 @@ function buildParlayRecommendations(meeting, simulations, { bankroll = 1800, ris
     const sim = simulations[r.race_no];
     const top1 = sim.standings[0];
     const top2 = sim.standings[1];
-    const bestPlace = [...sim.standings].sort((a, b) => b.place_prob - a.place_prob || b.win_prob - a.win_prob)[0];
+    const bestPlace = [...sim.standings].sort((a, b) => b.place_prob - a.place_prob || b.q_prob - a.q_prob)[0];
     const valuePick =
       [...sim.standings.slice(0, 6)]
-        .filter((s) => s.place_prob >= 22 && s.market_odds >= 5.0)
-        .sort((a, b) => b.ev - a.ev || b.win_prob - a.win_prob)[0] || top2;
-    return { race: r, sim, top1, top2, bestPlace, valuePick };
+        .filter((s) => s.place_prob >= 24 && s.market_odds >= 5.0)
+        .sort((a, b) => b.ev - a.ev || b.place_prob - a.place_prob)[0] || top2;
+    const winDominance = top1.win_prob + (top1.win_prob - top2.win_prob) * 0.8 + (sim.is_tight_race ? -4.0 : 2.0);
+    const placeDominance = bestPlace.place_prob + (sim.is_tight_race ? -3.0 : 2.5);
+    return { race: r, sim, top1, top2, bestPlace, valuePick, winDominance, placeDominance };
   });
 
-  const byPlace = [...raceMeta].sort(
-    (a, b) => b.bestPlace.place_prob - a.bestPlace.place_prob || b.bestPlace.win_prob - a.bestPlace.win_prob
-  );
-  const byWin = [...raceMeta].sort(
-    (a, b) => b.top1.win_prob - a.top1.win_prob || b.top1.place_prob - a.top1.place_prob
-  );
+  const byPlace = [...raceMeta].sort((a, b) => b.placeDominance - a.placeDominance);
+  const byWin = [...raceMeta].sort((a, b) => b.winDominance - a.winDominance);
   const byValue = [...raceMeta].sort((a, b) => b.valuePick.ev - a.valuePick.ev);
 
   const scale = Math.max(0.2, bankroll / 1800);
@@ -2279,7 +2610,7 @@ function buildParlayRecommendations(meeting, simulations, { bankroll = 1800, ris
       unit_stake: unitStake,
       total_stake: totalStake,
       est_return: Math.round(unitStake * combOdds),
-      rationale: `精選全日上名率最高嘅 2 匹穩膽串關，過關命中率達 ${combProb}%，最啱用來穩定滾大本金。`,
+      rationale: `專揀全日最具穩膽優勢且上名率最高嘅 2 匹馬串關，避開混戰場次，過關命中率達 ${combProb}%。`,
     });
   }
 
@@ -2303,12 +2634,12 @@ function buildParlayRecommendations(meeting, simulations, { bankroll = 1800, ris
       unit_stake: unitStake,
       total_stake: totalStake,
       est_return: Math.round(unitStake * combOdds),
-      rationale: `以全日勝率最強兩匹頭馬重心互串，預計過關賠率 ${combOdds} 倍，一注過博高倍回報。`,
+      rationale: `篩選全日優勢最明顯兩匹頭馬重心互串，預計過關賠率 ${combOdds} 倍，一注過博高倍回報。`,
     });
   }
 
   if (races.length >= 3) {
-    // 3. 精選位置過關 PLA 3x1
+    // 3. 三關位置穩陣串 PLA 3x1
     {
       const picked = byPlace.slice(0, 3).sort((a, b) => a.race.race_no - b.race.race_no);
       const legs = picked.map((p) => makeLeg(p, p.bestPlace, "PLA"));
@@ -2328,11 +2659,11 @@ function buildParlayRecommendations(meeting, simulations, { bankroll = 1800, ris
         unit_stake: unitStake,
         total_stake: totalStake,
         est_return: Math.round(unitStake * combOdds),
-        rationale: `揀選三場三甲上名率最強馬匹作 3 關位置過關，預計合併賠率 ${combOdds} 倍，命中率 ${combProb}%。`,
+        rationale: `三匹高上名率穩膽作 3 關位置過關，預計合併賠率 ${combOdds} 倍，命中率 ${combProb}%。`,
       });
     }
 
-    // 4. 經典重心 3x4 混合過關（3個2x1 + 1個3x1，共4注）
+    // 4. 經典重心 3x4 混合過關
     {
       const picked = byWin.slice(0, 3).sort((a, b) => a.race.race_no - b.race.race_no);
       const legs = picked.map((p) => makeLeg(p, p.top1, "WIN"));
@@ -2360,7 +2691,7 @@ function buildParlayRecommendations(meeting, simulations, { bankroll = 1800, ris
       });
     }
 
-    // 5. 刀仔鋸大樹 搏冷 3x1（2重心 + 1高EV冷門）
+    // 5. 刀仔鋸大樹搏冷 3x1
     {
       const topTwo = byWin.slice(0, 2);
       const usedNos = new Set(topTwo.map((x) => x.race.race_no));
@@ -2395,9 +2726,15 @@ function buildParlayRecommendations(meeting, simulations, { bankroll = 1800, ris
 }
 
 /**
- * 100% Client-Side Universal HKJC Official Race Card PDF Parser using PDF.js.
- * Supports Happy Valley & Sha Tin, Day & Night, Turf & All Weather Track (AWT),
- * 12 & 14 runners, restricted/cup/group classes, standby filtering, and C1 draw stats.
+ * 100% Client-Side Universal HKJC Official Race Card PDF Parser (v2.0 Pro) using PDF.js.
+ * Extracts:
+ * - Cover metadata (date, venue, course, day/night)
+ * - A1/A2 Jockey & Trainer overall + venue/surface-specific (ST Turf, ST AWT, HV Turf) + 30-day form
+ * - C1 Past 12-Month Draw Stats (two-column aware)
+ * - Horse card details: gear + first-time gear flags, 同騎 / 同騎練 / 同程 / 同級別 / 本季 stats
+ * - Past runs: exact time_beaten (seconds), race vs horse last-400m sectional_edge, class level,
+ *   distance, track/surface, days_ago, past draw, odds, running positions
+ * - Conghua training & Veterinary records
  */
 
 const PDFJS_V4_CDN = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.8.69/build/pdf.min.mjs";
@@ -2458,7 +2795,6 @@ function loadClassicScript(url) {
 async function getPdfJs() {
   if (!pdfjsCtxPromise) {
     pdfjsCtxPromise = (async () => {
-      // Polyfill Promise.withResolvers for iOS Safari < 17.4
       if (typeof Promise.withResolvers !== "function") {
         Promise.withResolvers = function () {
           let resolve, reject;
@@ -2469,7 +2805,6 @@ async function getPdfJs() {
           return { promise, resolve, reject };
         };
       }
-      // Try PDF.js v4 ESM first
       try {
         const lib = await import(PDFJS_V4_CDN);
         const blobWorker = await makeSameOriginWorkerUrl(PDFJS_V4_WORKER);
@@ -2478,7 +2813,6 @@ async function getPdfJs() {
       } catch (e4) {
         console.warn("PDF.js v4 load failed, falling back to v3 UMD:", e4);
       }
-      // Fallback to PDF.js v3 UMD (widest mobile Safari compatibility)
       await loadClassicScript(PDFJS_V3_UMD);
       const lib = window.pdfjsLib;
       if (!lib) throw new Error("無法載入 PDF.js 解析引擎，請檢查網絡連線。");
@@ -2500,7 +2834,6 @@ function parseCnDate(text) {
     ),
   ];
   if (matches.length) {
-    // Cover page lists "資料截至: ..." first and actual race date last — pick the last match!
     const m = matches[matches.length - 1];
     const yr = [...m[1]].map((c) => CN_DIGITS[c] || c).join("");
     const cnNum = (s) => {
@@ -2571,18 +2904,54 @@ async function extractPageData(page) {
   };
 }
 
+function toNumDash(tok) {
+  if (!tok || tok === "-" || tok === "—") return 0;
+  return Number(String(tok).replace(/\*/g, "")) || 0;
+}
+
 function parseStandingsTable(lines) {
   const stats = {};
   for (const line of lines) {
     const m = line.match(
-      /^([\u4e00-\u9fff]{2,5})\s+(\d+)\s+\d+\*?\s+\d+\*?\s+\d+\s+(\d+)\s+([\d.]+)%\s+([\d.]+)%/
+      /^([\u4e00-\u9fff]{2,5})\s+(\d+)\s+\d+\*?\s+\d+\*?\s+\d+\s+(\d+)\s+([\d.]+)%\s+([\d.]+)%\s+[\d,]+\s+(.*)$/
     );
-    if (m) {
-      stats[m[1]] = {
-        win_rate: Number(m[4]) / 100,
-        place_rate: Number(m[5]) / 100,
-      };
+    if (!m) continue;
+    const name = m[1];
+    const overallWin = Number(m[4]) / 100;
+    const overallPlace = Number(m[5]) / 100;
+    const entry = {
+      win_rate: overallWin,
+      place_rate: overallPlace,
+      starts: Number(m[3]) || 0,
+    };
+
+    // Parse remaining columns:
+    // [ST Turf: 1st 2nd 3rd 4th Starts] [ST AWT: 1st 2nd 3rd 4th Starts] [HV Turf: 1st 2nd 3rd 4th Starts] [30d: 1st Starts] [Drought]
+    const rest = m[6].trim().split(/\s+/);
+    if (rest.length >= 17) {
+      const stW = toNumDash(rest[0]), st2 = toNumDash(rest[1]), st3 = toNumDash(rest[2]), stS = toNumDash(rest[4]);
+      const awW = toNumDash(rest[5]), aw2 = toNumDash(rest[6]), aw3 = toNumDash(rest[7]), awS = toNumDash(rest[9]);
+      const hvW = toNumDash(rest[10]), hv2 = toNumDash(rest[11]), hv3 = toNumDash(rest[12]), hvS = toNumDash(rest[14]);
+      const r30W = toNumDash(rest[15]), r30S = toNumDash(rest[16]);
+      const drought = rest.length >= 18 ? toNumDash(rest[17]) : 0;
+
+      entry.st_turf_starts = stS;
+      entry.st_turf_win_rate = stS > 0 ? stW / stS : overallWin;
+      entry.st_turf_place_rate = stS > 0 ? (stW + st2 + st3) / stS : overallPlace;
+
+      entry.st_awt_starts = awS;
+      entry.st_awt_win_rate = awS > 0 ? awW / awS : overallWin;
+      entry.st_awt_place_rate = awS > 0 ? (awW + aw2 + aw3) / awS : overallPlace;
+
+      entry.hv_turf_starts = hvS;
+      entry.hv_turf_win_rate = hvS > 0 ? hvW / hvS : overallWin;
+      entry.hv_turf_place_rate = hvS > 0 ? (hvW + hv2 + hv3) / hvS : overallPlace;
+
+      entry.recent30_starts = r30S;
+      entry.recent30_win_rate = r30S > 0 ? r30W / r30S : overallWin;
+      entry.drought_runs = drought;
     }
+    stats[name] = entry;
   }
   return stats;
 }
@@ -2630,34 +2999,97 @@ function parseRecordTuple(label, block) {
   return [s, w, w + p2 + p3];
 }
 
-function parsePastRuns(lines) {
+function parseRaceTimeToSec(tStr) {
+  const m = String(tStr || "").match(/^(\d)\.(\d{2})\.(\d{2})$/);
+  if (!m) return null;
+  return Number(m[1]) * 60 + Number(m[2]) + Number(m[3]) / 100;
+}
+
+function parseClassToNum(clsStr) {
+  const s = String(clsStr || "");
+  if (s.includes("G1") || s.includes("一級")) return 0.5;
+  if (s.includes("G2") || s.includes("二級")) return 0.8;
+  if (s.includes("G3") || s.includes("三級")) return 1.0;
+  if (s.includes("GRIFFIN") || s.includes("新馬")) return 4.4;
+  if (s.startsWith("1") || s.includes("第一班")) return 1;
+  if (s.startsWith("2") || s.includes("第二班")) return 2;
+  if (s.startsWith("3") || s.includes("第三班")) return 3;
+  if (s.startsWith("4") || s.includes("第四班")) return 4;
+  if (s.startsWith("5") || s.includes("第五班")) return 5;
+  return 4;
+}
+
+function parseDaysAgo(runDateStr, meetingDateStr) {
+  const m = String(runDateStr || "").match(/^(\d{1,2})\/(\d{1,2})\/(\d{2})$/);
+  if (!m || !meetingDateStr) return null;
+  const runDt = new Date(2000 + Number(m[3]), Number(m[2]) - 1, Number(m[1]));
+  const [my, mm, md] = meetingDateStr.split("-").map(Number);
+  if (!my || !mm || !md) return null;
+  const meetDt = new Date(my, mm - 1, md);
+  const diff = Math.round((meetDt - runDt) / 86400000);
+  return diff >= 0 && diff < 800 ? diff : null;
+}
+
+function parsePastRuns(lines, meetingDateStr) {
   const runs = [];
   const lineRe =
     /^(\d{1,2})\/(\d{1,2})\s+(?:\*?\s*\d+)\s+(\d{1,2}\/\d{1,2}\/\d{2})\s+(?:(?:LF|F|L|↑|↓|W\(v\))\s+)*([^\s]+)\s+[^\s]+\s+(谷|田|泥|化)\s+[^\s]+\s+(\d{4})\s+([A-Z]+)\s+#?(\d{2,3})(?:\s*\((\d{1,3})\))?/;
   for (const line of lines) {
     const m = line.match(lineRe);
     if (!m) continue;
-    const times = [...line.matchAll(/\b(\d\.\d{2}\.\d{2})\b/g)].map((x) => x[1]);
-    // Last 400m split is usually right before the horse's finish time (2nd time token)
-    let last400 = null;
-    if (times.length >= 2) {
-      const between = line.slice(line.indexOf(times[0]) + times[0].length, line.lastIndexOf(times[times.length - 1]));
-      const secM = between.match(/\b(2[0-9]\.\d{2})\b/);
-      if (secM) last400 = Number(secM[1]);
+
+    // Extract past draw barrier right after jockey char (e.g. "紹 14 -" or "-2 鍾 5")
+    let pastDraw = null;
+    const afterWeight = line.slice(m[0].length).trim();
+    const drawM = afterWeight.match(/^(?:-\d{1,2}\s+)?[\u4e00-\u9fff]\s+(\d{1,2})\s+/);
+    if (drawM) pastDraw = Number(drawM[1]);
+
+    // Extract exact winner finish time & horse finish time
+    const timeMatches = [...line.matchAll(/\b(\d\.\d{2}\.\d{2})\b/g)];
+    let winnerTimeSec = null;
+    let horseTimeSec = null;
+    let raceLast400 = null;
+    let horseLast400 = null;
+    let finishTimeStr = "";
+
+    if (timeMatches.length >= 2) {
+      const t0 = timeMatches[0];
+      const t1 = timeMatches[timeMatches.length - 1];
+      winnerTimeSec = parseRaceTimeToSec(t0[1]);
+      horseTimeSec = parseRaceTimeToSec(t1[1]);
+      finishTimeStr = t1[1];
+
+      // Token right before t0 is race's final 400m split
+      const beforeT0 = line.slice(Math.max(0, t0.index - 12), t0.index).trim();
+      const r400M = beforeT0.match(/(\d{2}\.\d{2})$/);
+      if (r400M) raceLast400 = Number(r400M[1]);
+
+      // Token between t0 and t1 is horse's own final 400m split
+      const between = line.slice(t0.index + t0[0].length, t1.index).trim();
+      const h400M = between.match(/(\d{2}\.\d{2})/);
+      if (h400M) horseLast400 = Number(h400M[1]);
+    } else if (timeMatches.length === 1) {
+      finishTimeStr = timeMatches[0][1];
+      horseTimeSec = parseRaceTimeToSec(finishTimeStr);
     }
-    if (last400 === null) {
-      const secs = [...line.matchAll(/\b(2[0-9]\.\d{2})\b/g)].map((x) => Number(x[1]));
-      if (secs.length) last400 = secs[secs.length - 1];
+
+    const pos = Number(m[1]);
+    let timeBeaten = null;
+    if (winnerTimeSec !== null && horseTimeSec !== null) {
+      timeBeaten = pos === 1 ? 0 : Math.max(0, Math.round((horseTimeSec - winnerTimeSec) * 100) / 100);
     }
+    const sectionalEdge =
+      raceLast400 !== null && horseLast400 !== null
+        ? Math.round((raceLast400 - horseLast400) * 100) / 100
+        : null;
 
     const rpos = [];
     let oddsVal = null;
-    if (times.length) {
-      const lastTime = times[times.length - 1];
-      const after = line.slice(line.lastIndexOf(lastTime) + lastTime.length).trim();
+    if (timeMatches.length) {
+      const lastM = timeMatches[timeMatches.length - 1];
+      const after = line.slice(lastM.index + lastM[0].length).trim();
       const oddsM = after.match(/\b(\d{1,3}(?:\.\d)?)\s*f?\s+(?:[A-Z0-9/\-]+\s+)?([89]\d{2}|1[0-3]\d{2})\b/);
       if (oddsM) oddsVal = Number(oddsM[1]);
-      // Running positions are integers alternating with margins (e.g. "- 8 5¼ 7 4½ 1 1")
       const beforeOdds = oddsM ? after.slice(0, oddsM.index) : after;
       const toks = beforeOdds.split(/\s+/);
       for (let t = 0; t < toks.length; t++) {
@@ -2666,7 +3098,6 @@ function parsePastRuns(lines) {
           const v = Number(tok);
           if (v >= 1 && v <= 14) {
             rpos.push(v);
-            // Skip the margin token immediately following a position if it's purely numeric (e.g. "1 1" or "6 3")
             if (t + 1 < toks.length && /^\d{1,2}$/.test(toks[t + 1])) {
               t++;
             }
@@ -2676,17 +3107,23 @@ function parsePastRuns(lines) {
     }
 
     runs.push({
-      pos: Number(m[1]),
+      pos,
       field_size: Number(m[2]),
       date: m[3],
+      days_ago: parseDaysAgo(m[3], meetingDateStr),
       race_class: m[4],
+      class_num: parseClassToNum(m[4]),
       track: m[5],
       distance: Number(m[6]),
       going: m[7],
       weight: Number(m[8]),
       rating: m[9] ? Number(m[9]) : 52,
-      last_400m: last400,
-      finish_time: times.length ? times[times.length - 1] : "",
+      draw: pastDraw,
+      last_400m: horseLast400,
+      race_last_400m: raceLast400,
+      sectional_edge: sectionalEdge,
+      time_beaten: timeBeaten,
+      finish_time: finishTimeStr,
       running_positions: rpos.slice(0, 4),
       odds: oddsVal,
     });
@@ -2729,7 +3166,6 @@ function extractRaceNames(topLines, rno) {
   return [nameZh, nameEn];
 }
 
-// Matches EVERY HKJC visual horse card header line (both declared starters and standbys)
 const HORSE_HEADER_RE =
   /^(?:(\d{1,2}|S[12])\s+)?(?:([↑↓F]{1,2})\s+)?([\u4e00-\u9fff]{2,6})\s+([A-Z]\d{1,3})\s+(?:\(([A-Z0-9/\-+]+)\)\s+)?([\u4e00-\u9fff]{2,5})\s+#?(\d{2,3})\s+(?:(?:\?\+\d+|(-\d{1,2}))\s+)?(?:([\u4e00-\u9fff]{2,5})(?:\s*\((\d{1,2})\))?|(一|—|-))/;
 
@@ -2769,7 +3205,7 @@ async function parseHkjcPdfFile(file, sampleMeetingTemplate, onProgress = null) 
     pages.push(await extractPageData(page));
   }
 
-  notify("正在分析賽事數據與往績...");
+  notify("正在深度提取騎練場地勝率、締速段速與檔位數據...");
   const fullText = pages.map((p) => p.text).join("\n");
   const cover = pages[0]?.text || "";
   const dateStr = parseCnDate(cover);
@@ -2778,7 +3214,6 @@ async function parseHkjcPdfFile(file, sampleMeetingTemplate, onProgress = null) 
   const courseM = cover.match(/[（(]([^）)]*(?:賽道|跑道)[^）)]*)[）)]/);
   const course = courseM ? courseM[1].trim() : (venue === "沙田" ? '草地 - "A" 賽道' : '草地 - "C" 賽道');
 
-  // Exact match fast-path for the built-in 2026-12-16 Happy Valley Night PDF
   if (
     sampleMeetingTemplate &&
     dateStr === "2026-12-16" &&
@@ -2791,7 +3226,6 @@ async function parseHkjcPdfFile(file, sampleMeetingTemplate, onProgress = null) 
     return cloned;
   }
 
-  // 1. Parse Jockey & Trainer Standings (A1, A2)
   const jockeyStats = { ...(sampleMeetingTemplate?.jockey_stats || {}) };
   const trainerStats = { ...(sampleMeetingTemplate?.trainer_stats || {}) };
   const drawStatsMap = {};
@@ -2826,7 +3260,6 @@ async function parseHkjcPdfFile(file, sampleMeetingTemplate, onProgress = null) 
     }
   }
 
-  // 2. Parse Races & Horses across all race pages
   const racesByNo = {};
   let currentRaceNo = null;
 
@@ -2835,7 +3268,6 @@ async function parseHkjcPdfFile(file, sampleMeetingTemplate, onProgress = null) 
     const lines = pd.lines;
     const head180 = txt.slice(0, 240);
 
-    // Skip guide / standings / summary / draw stats / vet pages
     if (
       txt.includes("如何閱讀此馬簿") ||
       txt.replace(/\s+/g, "").includes("HOWTOREAD") ||
@@ -2857,7 +3289,6 @@ async function parseHkjcPdfFile(file, sampleMeetingTemplate, onProgress = null) 
       continue;
     }
 
-    // Check Race Start Page
     let distM = txt.match(/評分\s*Ratings\s*([\d\-+]+)\s*[一—─–\-]+\s*(\d{4})\s*米/);
     if (!distM && txt.includes("頭馬") && txt.includes("METRES")) {
       const alt = txt.match(/(\d{4})\s*米\s*METRES/);
@@ -2886,13 +3317,15 @@ async function parseHkjcPdfFile(file, sampleMeetingTemplate, onProgress = null) 
       const timeM = txt.match(/(\d{1,2}\.\d{2}\s*[AP]\.M\.)/);
       const [nameZh, nameEn] = extractRaceNames(lines, rno);
       const surface = head180.includes("全天候") ? "全天候跑道" : "草地";
+      const raceClass = clsM ? clsM[1] : "第四班";
 
       racesByNo[rno] = {
         race_no: rno,
         post_time: timeM ? timeM[1] : `R${rno}`,
         race_name_zh: nameZh,
         race_name_en: nameEn,
-        race_class: clsM ? clsM[1] : "第四班",
+        race_class: raceClass,
+        class_num: parseClassToNum(raceClass),
         rating_band: distM[1],
         distance: Number(distM[2]),
         surface,
@@ -2904,7 +3337,6 @@ async function parseHkjcPdfFile(file, sampleMeetingTemplate, onProgress = null) 
         draw_stats: [],
       };
     } else {
-      // Check Race Continuation Page ("第一場 RACE 1 - 第四班 - 1400 米 - 草地")
       const contM = head180.match(/第[一二三四五六七八九十]+場\s+RACE\s+(\d{1,2})(?:\s*-\s*([^\-\n]+)\s*-\s*(\d{4})\s*米\s*-\s*(草地|全天候跑道))?/);
       if (contM) {
         currentRaceNo = Number(contM[1]);
@@ -2921,13 +3353,10 @@ async function parseHkjcPdfFile(file, sampleMeetingTemplate, onProgress = null) 
     if (!currentRaceNo || !racesByNo[currentRaceNo]) continue;
     const raceObj = racesByNo[currentRaceNo];
 
-    // Find all horse card header indices on this page (including standbys as clean boundaries)
     const headers = [];
     for (let i = 0; i < lines.length; i++) {
       const m = lines[i].match(HORSE_HEADER_RE);
-      if (m) {
-        headers.push({ idx: i, match: m });
-      }
+      if (m) headers.push({ idx: i, match: m });
     }
 
     for (let hIdx = 0; hIdx < headers.length; hIdx++) {
@@ -2955,7 +3384,6 @@ async function parseHkjcPdfFile(file, sampleMeetingTemplate, onProgress = null) 
       const drawStr = m[10];
       const noDrawDash = m[11];
 
-      // Determine horse number or standby (S1 / S2) from header or next 2 lines
       let numToken = leadingTag;
       if (!numToken) {
         for (let k = 1; k < Math.min(cardLines.length, 4); k++) {
@@ -2967,13 +3395,7 @@ async function parseHkjcPdfFile(file, sampleMeetingTemplate, onProgress = null) 
         }
       }
 
-      // Skip Standby horses (S1/S2 or missing draw/jockey)
-      if (
-        /^S[12]$/i.test(numToken) ||
-        noDrawDash ||
-        !drawStr ||
-        !jockey
-      ) {
+      if (/^S[12]$/i.test(numToken) || noDrawDash || !drawStr || !jockey) {
         continue;
       }
 
@@ -2986,7 +3408,6 @@ async function parseHkjcPdfFile(file, sampleMeetingTemplate, onProgress = null) 
         continue;
       }
 
-      // English name, rating (59), and optional line-2 allowance (-2 H T Mo)
       const metaHead = cardLines.slice(1, 5).join(" ");
       const enM = metaHead.match(/(?:^\d{1,2}\s+)?([A-Z][A-Z0-9'\-\s]{1,34})\s*\((?:AUS|NZ|IRE|GB|USA|FR|SAF|JPN|GER|ARG|BRZ|CHI|ITY)\)/);
       const name_en = enM ? enM[1].trim() : brand_no;
@@ -2999,20 +3420,54 @@ async function parseHkjcPdfFile(file, sampleMeetingTemplate, onProgress = null) 
         if (allowM) allowance = Number(allowM[1]);
       }
 
-      // Parse stats tuples from right-hand box
+      // Rich right-hand box records
       const career = parseRecordTuple("本會賽績", cardText);
       const trkLabel =
         raceObj.surface === "全天候跑道" ? "泥" : venue === "跑馬地" ? "谷" : "田";
       const trk = parseRecordTuple(trkLabel, cardText);
       const td = parseRecordTuple("同場同程", cardText);
+      const sameDist = parseRecordTuple("同程", cardText);
+      const sameCls = parseRecordTuple("同級別", cardText);
+      const sameJock = parseRecordTuple("同騎", cardText);
+      const jtCombo = parseRecordTuple("同騎練", cardText);
+      const seasonRec = parseRecordTuple("\\d{2}\\/\\d{2}", cardText);
 
-      // Parse past runs located BELOW the horse info lines
-      const runs = parsePastRuns(cardLines.slice(1));
+      // Parse past runs with exact time_beaten & sectional_edge
+      const runs = parsePastRuns(cardLines.slice(1), dateStr);
       const [style, earlyPos] = inferStyle(runs, draw);
       const clsChg = flagStr.includes("↑") ? "↑" : flagStr.includes("↓") ? "↓" : "";
       const [pCol, sCol, pat] = SILK_PALETTE[(horseNum - 1) % SILK_PALETTE.length];
-      const jSt = jockeyStats[jockey] || { win_rate: 0.065, place_rate: 0.21 };
-      const tSt = trainerStats[trainer] || { win_rate: 0.08, place_rate: 0.23 };
+
+      // Pick venue/surface-specific smoothed jockey & trainer stats
+      const pickSpecStat = (statObj, defWin, defPla) => {
+        if (!statObj) return { win: defWin, place: defPla, r30: defWin, drought: 0 };
+        const baseW = statObj.win_rate ?? defWin;
+        const baseP = statObj.place_rate ?? defPla;
+        let vW = baseW, vP = baseP, vS = 0;
+        if (raceObj.surface === "全天候跑道") {
+          vW = statObj.st_awt_win_rate ?? baseW;
+          vP = statObj.st_awt_place_rate ?? baseP;
+          vS = statObj.st_awt_starts ?? 0;
+        } else if (venue === "沙田") {
+          vW = statObj.st_turf_win_rate ?? baseW;
+          vP = statObj.st_turf_place_rate ?? baseP;
+          vS = statObj.st_turf_starts ?? 0;
+        } else {
+          vW = statObj.hv_turf_win_rate ?? baseW;
+          vP = statObj.hv_turf_place_rate ?? baseP;
+          vS = statObj.hv_turf_starts ?? 0;
+        }
+        // Empirical Bayes shrinkage (prior weight = 12 rides)
+        const prior = 12;
+        const win = (vW * vS + baseW * prior) / (vS + prior);
+        const place = (vP * vS + baseP * prior) / (vS + prior);
+        const r30S = statObj.recent30_starts ?? 0;
+        const r30 = r30S >= 8 ? statObj.recent30_win_rate : baseW;
+        return { win, place, r30, drought: statObj.drought_runs ?? 0 };
+      };
+
+      const jSp = pickSpecStat(jockeyStats[jockey], 0.065, 0.21);
+      const tSp = pickSpecStat(trainerStats[trainer], 0.08, 0.23);
 
       raceObj.horses.push({
         number: horseNum,
@@ -3035,13 +3490,30 @@ async function parseHkjcPdfFile(file, sampleMeetingTemplate, onProgress = null) 
         track_starts: trk[0],
         track_wins: trk[1],
         track_places: trk[2],
+        dist_starts: sameDist[0],
+        dist_wins: sameDist[1],
+        dist_places: sameDist[2],
         trk_dist_starts: td[0],
         trk_dist_wins: td[1],
         trk_dist_places: td[2],
-        jockey_win_rate: jSt.win_rate,
-        jockey_place_rate: jSt.place_rate,
-        trainer_win_rate: tSt.win_rate,
-        trainer_place_rate: tSt.place_rate,
+        same_class_starts: sameCls[0],
+        same_class_wins: sameCls[1],
+        same_class_places: sameCls[2],
+        same_jockey_starts: sameJock[0],
+        same_jockey_wins: sameJock[1],
+        same_jockey_places: sameJock[2],
+        jt_combo_starts: jtCombo[0],
+        jt_combo_wins: jtCombo[1],
+        jt_combo_places: jtCombo[2],
+        season_starts: seasonRec[0],
+        season_wins: seasonRec[1],
+        season_places: seasonRec[2],
+        jockey_win_rate: jSp.win,
+        jockey_place_rate: jSp.place,
+        jockey_recent30_rate: jSp.r30,
+        trainer_win_rate: tSp.win,
+        trainer_place_rate: tSp.place,
+        trainer_recent30_rate: tSp.r30,
         recent_runs: runs,
         running_style: style,
         predicted_early_pos: earlyPos,
@@ -3085,7 +3557,7 @@ async function parseHkjcPdfFile(file, sampleMeetingTemplate, onProgress = null) 
     course,
     going: "好地",
     source: `手機已解析 PDF：${file.name}`,
-    enrichment_status: `成功於手機解析 ${races.length} 場賽事（共 ${totalRunners} 匹正選馬）`,
+    enrichment_status: `v2.0 引擎已解析 ${races.length} 場（${totalRunners} 匹正選馬，含場地騎練勝率、段速締速及檔位統計）`,
     jockey_stats: jockeyStats,
     trainer_stats: trainerStats,
     races,
@@ -3634,7 +4106,114 @@ const els = {
   goParlayBtn: $("goParlayBtn"),
   exportPdfBetBtn: $("exportPdfBetBtn"),
   exportPdfDailyBtn: $("exportPdfDailyBtn"),
+  clearSavedBtn: $("clearSavedBtn"),
 };
+
+// Persistent Storage Helpers (localStorage + IndexedDB dual-layer for mobile Safari/Chrome)
+const STORAGE_MEETING_KEY = "hkjc_uploaded_meeting_v2";
+const STORAGE_PREFS_KEY = "hkjc_user_prefs_v2";
+
+function idbOpen() {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === "undefined") return reject(new Error("no idb"));
+    const req = indexedDB.open("hkjc_sim_store", 1);
+    req.onupgradeneeded = () => {
+      if (!req.result.objectStoreNames.contains("kv")) req.result.createObjectStore("kv");
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function idbSet(key, val) {
+  try {
+    const db = await idbOpen();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction("kv", "readwrite");
+      tx.objectStore("kv").put(val, key);
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {}
+}
+
+async function idbGet(key) {
+  try {
+    const db = await idbOpen();
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction("kv", "readonly");
+      const req = tx.objectStore("kv").get(key);
+      req.onsuccess = () => resolve(req.result ?? null);
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    return null;
+  }
+}
+
+async function idbDel(key) {
+  try {
+    const db = await idbOpen();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction("kv", "readwrite");
+      tx.objectStore("kv").delete(key);
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {}
+}
+
+async function saveUploadedMeeting(meeting) {
+  const payload = { savedAt: Date.now(), meeting };
+  try {
+    localStorage.setItem(STORAGE_MEETING_KEY, JSON.stringify(payload));
+  } catch (e) {
+    console.warn("localStorage quota warning, using IndexedDB:", e);
+  }
+  await idbSet(STORAGE_MEETING_KEY, payload);
+}
+
+async function loadSavedMeeting() {
+  try {
+    const raw = localStorage.getItem(STORAGE_MEETING_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed?.meeting?.races?.length) return parsed.meeting;
+    }
+  } catch {}
+  const fromIdb = await idbGet(STORAGE_MEETING_KEY);
+  if (fromIdb?.meeting?.races?.length) return fromIdb.meeting;
+  return null;
+}
+
+async function clearSavedMeeting() {
+  try {
+    localStorage.removeItem(STORAGE_MEETING_KEY);
+  } catch {}
+  await idbDel(STORAGE_MEETING_KEY);
+}
+
+function saveUserPrefs() {
+  try {
+    localStorage.setItem(
+      STORAGE_PREFS_KEY,
+      JSON.stringify({
+        bankroll: state.bankroll,
+        risk: state.risk,
+        activeRaceNo: state.activeRaceNo,
+      })
+    );
+  } catch {}
+}
+
+function loadUserPrefs() {
+  try {
+    const raw = localStorage.getItem(STORAGE_PREFS_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
 
 const renderer = new TrackRenderer($("trackCanvas"));
 
@@ -3669,7 +4248,7 @@ function tagClass(tag) {
   return "tag-watch";
 }
 
-function runAllSimulations(meeting) {
+function runAllSimulations(meeting, { preferredRaceNo = null, isSavedUpload = false } = {}) {
   const enriched = enrichMeetingClient(meeting);
   const perRace = Math.max(100, Math.floor(state.bankroll / Math.max(1, enriched.races.length)));
   const sims = {};
@@ -3678,10 +4257,15 @@ function runAllSimulations(meeting) {
   }
   state.meeting = enriched;
   state.simulations = sims;
-  els.meetingSub.textContent = `${enriched.date} · ${enriched.venue} · ${enriched.races.length}場`;
-  els.statusNote.textContent = `${enriched.source}｜${enriched.enrichment_status}`;
+  els.meetingSub.textContent = `${enriched.date} · ${enriched.venue} · ${enriched.races.length}場${isSavedUpload ? "（已儲存）" : ""}`;
+  els.statusNote.textContent = `${enriched.source}｜${enriched.enrichment_status}${isSavedUpload ? "｜✅ 已自動記住，重開免重傳" : ""}`;
+  if (els.clearSavedBtn) els.clearSavedBtn.classList.toggle("hidden", !isSavedUpload);
   renderRaceStrip();
-  selectRace(enriched.races[0].race_no);
+  const targetRace =
+    preferredRaceNo && enriched.races.some((r) => r.race_no === preferredRaceNo)
+      ? preferredRaceNo
+      : enriched.races[0].race_no;
+  selectRace(targetRace);
 }
 
 function renderRaceStrip() {
@@ -3701,6 +4285,7 @@ function renderRaceStrip() {
 
 function selectRace(rno) {
   state.activeRaceNo = rno;
+  saveUserPrefs();
   renderer.pause();
   els.playBtn.textContent = "▶ 開跑";
   els.raceStrip.querySelectorAll(".r-pill").forEach((b) => {
@@ -4015,6 +4600,7 @@ els.resimBtn.addEventListener("click", () => {
 document.querySelectorAll(".risk-btn").forEach((b) => {
   b.addEventListener("click", () => {
     state.risk = b.dataset.risk;
+    saveUserPrefs();
     document.querySelectorAll(".risk-btn").forEach((x) => x.classList.toggle("active", x === b));
     const sim = state.simulations[state.activeRaceNo];
     if (sim) renderBetting(sim);
@@ -4025,6 +4611,7 @@ document.querySelectorAll(".risk-btn").forEach((b) => {
 els.bankrollInput.addEventListener("change", (e) => {
   state.bankroll = Math.max(100, Math.min(500000, Number(e.target.value) || 1800));
   e.target.value = state.bankroll;
+  saveUserPrefs();
   const sim = state.simulations[state.activeRaceNo];
   if (sim) renderBetting(sim);
   renderDailyPlan();
@@ -4075,9 +4662,10 @@ els.pdfInput.addEventListener("change", async (e) => {
     const parsed = await parseHkjcPdfFile(file, state.sampleTemplate, (msg) =>
       setLoading(true, msg)
     );
-    setLoading(true, `已解析 ${parsed.races.length} 場賽事，正在執行蒙地卡羅模擬...`);
+    setLoading(true, `已解析 ${parsed.races.length} 場賽事，正在執行 v2.0 深度模擬並自動儲存...`);
     await new Promise((r) => setTimeout(r, 30));
-    runAllSimulations(parsed);
+    await saveUploadedMeeting(parsed);
+    runAllSimulations(parsed, { isSavedUpload: true });
     switchTab("tabSim");
   } catch (err) {
     console.error("PDF parse error:", err);
@@ -4088,18 +4676,48 @@ els.pdfInput.addEventListener("change", async (e) => {
   }
 });
 
+if (els.clearSavedBtn) {
+  els.clearSavedBtn.addEventListener("click", async () => {
+    await clearSavedMeeting();
+    if (state.sampleTemplate) {
+      runAllSimulations(((x)=>JSON.parse(JSON.stringify(x)))(state.sampleTemplate), { isSavedUpload: false });
+      switchTab("tabSim");
+    }
+  });
+}
+
 // Register PWA Service Worker
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.getRegistrations().then(rs => rs.forEach(r => r.unregister())).catch(() => {});
 }
 
-// Startup: load built-in 2026-12-16 9-race meeting JSON
+// Startup: restore saved user prefs & last uploaded meeting (fallback to built-in meeting)
 (async () => {
-  setLoading(true, "正在載入 2026-12-16 跑馬地夜賽 (9場) 並執行蒙地卡羅模擬...");
+  const prefs = loadUserPrefs();
+  if (prefs) {
+    if (prefs.bankroll >= 100) {
+      state.bankroll = prefs.bankroll;
+      els.bankrollInput.value = prefs.bankroll;
+    }
+    if (["conservative", "balanced", "aggressive"].includes(prefs.risk)) {
+      state.risk = prefs.risk;
+      document.querySelectorAll(".risk-btn").forEach((x) => x.classList.toggle("active", x.dataset.risk === state.risk));
+    }
+  }
+
+  setLoading(true, "正在載入賽事並執行 v2.0 蒙地卡羅深度模擬...");
   try {
     const data = window.__SAMPLE_MEETING__;
     state.sampleTemplate = ((x)=>JSON.parse(JSON.stringify(x)))(data);
-    runAllSimulations(data);
+
+    const savedMeeting = await loadSavedMeeting();
+    if (savedMeeting) {
+      setLoading(true, `正在恢復已儲存嘅 ${savedMeeting.date} ${savedMeeting.venue} (${savedMeeting.races.length}場)...`);
+      await new Promise((r) => setTimeout(r, 20));
+      runAllSimulations(savedMeeting, { preferredRaceNo: prefs?.activeRaceNo, isSavedUpload: true });
+    } else {
+      runAllSimulations(data, { preferredRaceNo: prefs?.activeRaceNo, isSavedUpload: false });
+    }
   } catch (err) {
     els.meetingSub.textContent = `載入失敗：${err.message}`;
   } finally {
