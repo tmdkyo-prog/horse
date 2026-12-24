@@ -654,25 +654,34 @@ window.addEventListener("error", (e) => {
 });
 
 /**
- * 2D Cinematic Tactical Track Renderer for HKJC (Happy Valley & Sha Tin)
+ * 2.5D 45-Degree Perspective Plush Racing Horse Simulator & HKJC TV Finish-Line Close-Up Renderer
  * Features:
- * - Animated top-down/3/4 galloping horse silhouettes (coat colors, striding legs, bobbing neck, flowing tail)
- * - Jockey in silk jersey + helmet + crisp saddlecloth number
- * - Night-race stadium floodlights, grandstand, mowed turf, distance poles, turf kick particles
- * - Dynamic Finish-Sprint Close-Up Camera (smoothly zooms 2.35x onto the leading pack in final 350m)
- * - Picture-in-Picture mini track radar during close-up
- * - Photo-Finish shutter flash & Top-3 broadcast podium overlay at the wire
+ * - Adorable SK Japan style chibi plush thoroughbred dolls (plump head, button eyes, stitched muzzle,
+ *   fluffy mane/tail, silver bridle bit rings or plush hoods/blinkers matching real HKJC gear,
+ *   bold numbered saddlecloths, and red-gold fringed champion sash for the race leader!)
+ * - True 45-degree perspective stadium view with upright 3D rails, distance poles, starting gate,
+ *   grandstand, mowed turf / All Weather dirt track, and depth-scaled plush horses
+ * - Authentic HKJC TV Broadcast Side-View Finish-Line Close-Up (final 28% sprint):
+ *   yellow-orange marigold flowerbed arch, white race banners, vertical white photo-finish wire,
+ *   large right-to-left sprinting plush dolls sorted by lane depth, slow-mo wire finish,
+ *   camera flash, PiP mini-radar, and Top-3 broadcast podium!
  */
 
-const COAT_COLORS = [
-  { body: "#6b3a1e", mane: "#231208" }, // Bay (棗)
-  { body: "#8c4a22", mane: "#4a250d" }, // Chestnut (栗)
-  { body: "#3f2414", mane: "#140b06" }, // Dark Bay / Brown (棕)
-  { body: "#94a3b8", mane: "#475569" }, // Grey (灰)
-  { body: "#5c2e16", mane: "#1c0e07" }, // Rich Bay
-  { body: "#7c3f1c", mane: "#2b1509" }, // Copper Bay
-  { body: "#2c1d15", mane: "#0d0907" }, // Black/Dark Brown
-  { body: "#a1582a", mane: "#5e2f12" }, // Light Chestnut
+const PLUSH_COATS = [
+  { body: "#8d4925", dark: "#5c2b12", light: "#b5693d", snout: "#c9855a", mane: "#1c1310" }, // Warm Bay (經典棗色)
+  { body: "#a65628", dark: "#6e3312", light: "#cb7a46", snout: "#d99a6c", mane: "#3d1d0c" }, // Chestnut (栗色)
+  { body: "#59321c", dark: "#361c0e", light: "#7d4b2d", snout: "#9c6b4b", mane: "#120c09" }, // Dark Bay (深棗)
+  { body: "#9aa3b2", dark: "#647082", light: "#cbd5e1", snout: "#e2e8f0", mane: "#334155" }, // Dapple Grey (灰馬)
+  { body: "#7a3e1d", dark: "#4b230e", light: "#a15c34", snout: "#be7d54", mane: "#18100c" }, // Rich Bay
+  { body: "#352620", dark: "#1b1310", light: "#574137", snout: "#735a4e", mane: "#0d0908" }, // Black/Dark Brown (黑棕)
+  { body: "#b86b35", dark: "#7d431b", light: "#d68d56", snout: "#e5ae80", mane: "#4a250d" }, // Golden Chestnut
+  { body: "#6b381b", dark: "#42200d", light: "#8f522e", snout: "#b0744e", mane: "#1a110d" }, // Mahogany Bay
+];
+
+const BRIDLE_COLORS = [
+  "#18181b", "#0d9488", "#dc2626", "#2563eb", "#7c3aed",
+  "#d97706", "#059669", "#db2777", "#0284c7", "#ea580c",
+  "#4f46e5", "#15803d", "#b91c1c", "#0f172a",
 ];
 
 function easeInOutCubic(x) {
@@ -699,11 +708,7 @@ class TrackRenderer {
     this._particles = [];
     this._photoFlash = 0;
     this._crossedWire = false;
-
-    // Smooth camera state
-    this._camX = 0;
-    this._camY = 0;
-    this._camZoom = 1.0;
+    this._closeUpBlend = 0;
 
     this._setupResize();
   }
@@ -713,8 +718,8 @@ class TrackRenderer {
       const parent = this.canvas.parentElement;
       if (!parent) return;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const w = parent.clientWidth;
-      const h = Math.max(400, Math.min(520, Math.round(w * 0.6)));
+      const w = Math.max(300, parent.clientWidth);
+      const h = Math.max(360, Math.min(480, Math.round(w * 0.62)));
       this.canvas.width = w * dpr;
       this.canvas.height = h * dpr;
       this.canvas.style.width = `${w}px`;
@@ -722,8 +727,6 @@ class TrackRenderer {
       this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       this.w = w;
       this.h = h;
-      this._camX = w * 0.5;
-      this._camY = h * 0.5;
       this._buildTrackGeometry();
       this.render();
     };
@@ -743,10 +746,8 @@ class TrackRenderer {
     this._finishedNotified = false;
     this._crossedWire = false;
     this._photoFlash = 0;
+    this._closeUpBlend = 0;
     this._particles = [];
-    this._camZoom = 1.0;
-    this._camX = (this.w || 760) * 0.5;
-    this._camY = (this.h || 440) * 0.5;
     this._buildTrackGeometry();
     this.render();
     if (this.onFrameUpdate) {
@@ -775,6 +776,7 @@ class TrackRenderer {
       this._finishedNotified = false;
       this._crossedWire = false;
       this._photoFlash = 0;
+      this._closeUpBlend = 0;
       this._particles = [];
     }
     this.isPlaying = true;
@@ -786,28 +788,27 @@ class TrackRenderer {
       const dt = Math.min(0.06, (ts - this.lastRafTs) / 1000);
       this.lastRafTs = ts;
 
-      // Dramatic slight slow-motion right before the wire when autoZoom is active
       const stateNow = this.getInterpolatedState(this.currentTime);
       const leaderProg = stateNow
         ? Math.max(...stateNow.horses.map((h) => h.progress))
         : 0;
+
+      // Dramatic broadcast slow-motion right across the finish wire!
       let effectiveSpeed = this.speed;
-      if (this.autoZoom && leaderProg > 0.94 && leaderProg < 1.005) {
-        effectiveSpeed *= 0.58;
+      if (this.autoZoom && leaderProg > 0.935 && leaderProg < 1.008) {
+        effectiveSpeed *= 0.48;
       }
 
       this.currentTime += dt * effectiveSpeed;
 
-      // Photo finish shutter flash when leader hits 1.0
       if (!this._crossedWire && leaderProg >= 1.0) {
         this._crossedWire = true;
         this._photoFlash = 1.0;
       }
       if (this._photoFlash > 0) {
-        this._photoFlash = Math.max(0, this._photoFlash - dt * 2.6);
+        this._photoFlash = Math.max(0, this._photoFlash - dt * 2.5);
       }
 
-      // Update turf kick particles
       this._updateParticles(dt);
 
       if (this.currentTime >= this.sim.replay_duration) {
@@ -847,10 +848,8 @@ class TrackRenderer {
     this._finishedNotified = false;
     this._crossedWire = false;
     this._photoFlash = 0;
+    this._closeUpBlend = 0;
     this._particles = [];
-    this._camZoom = 1.0;
-    this._camX = this.w * 0.5;
-    this._camY = this.h * 0.5;
     this.render();
     if (this.onFrameUpdate && this.sim) {
       this.onFrameUpdate(this.getInterpolatedState(0));
@@ -872,87 +871,103 @@ class TrackRenderer {
     }
   }
 
+  _isAwt() {
+    return Boolean(this.sim && this.sim.surface && this.sim.surface.includes("全天候"));
+  }
+
   _updateParticles(dt) {
     for (let i = this._particles.length - 1; i >= 0; i--) {
       const p = this._particles[i];
       p.x += p.vx * dt;
       p.y += p.vy * dt;
+      p.vy += 45 * dt; // subtle gravity arc for kicked grass/dirt!
       p.life -= dt;
       if (p.life <= 0) this._particles.splice(i, 1);
     }
   }
 
-  _spawnTurfKick(pos, isSprint) {
-    if (this._particles.length > 160) return;
-    if (Math.random() > (isSprint ? 0.55 : 0.28)) return;
-    const spread = (Math.random() - 0.5) * 18;
-    const isAWT = this.sim && this.sim.surface && this.sim.surface.includes("全天候");
+  _spawnKickParticle(x, y, dirX, isSprint, scale = 1.0) {
+    if (this._particles.length > 140) return;
+    if (Math.random() > (isSprint ? 0.55 : 0.25)) return;
+    const awt = this._isAwt();
     this._particles.push({
-      x: pos.x - pos.tx * 9 + (Math.random() - 0.5) * 3,
-      y: pos.y - pos.ty * 9 + (Math.random() - 0.5) * 3,
-      vx: -pos.tx * (22 + Math.random() * 18) + pos.nx * spread,
-      vy: -pos.ty * (22 + Math.random() * 18) + pos.ny * spread,
-      r: isSprint ? 1.8 + Math.random() * 1.4 : 1.2 + Math.random() * 1.0,
-      life: 0.28 + Math.random() * 0.22,
-      maxLife: 0.5,
-      color: isAWT
-        ? (Math.random() > 0.4 ? "#d6a56e" : "#92623a")
-        : (Math.random() > 0.4 ? "#4ade80" : "#854d0e"),
+      x: x + dirX * 12 * scale + (Math.random() - 0.5) * 4,
+      y: y + 8 * scale + (Math.random() - 0.5) * 3,
+      vx: dirX * (28 + Math.random() * 28) * scale,
+      vy: -(16 + Math.random() * 26) * scale,
+      r: (isSprint ? 2.2 : 1.5) * scale,
+      life: 0.28 + Math.random() * 0.2,
+      maxLife: 0.48,
+      color: awt
+        ? Math.random() > 0.4 ? "#d6a56e" : "#8c5f38"
+        : Math.random() > 0.35 ? "#4ade80" : "#713f12",
     });
   }
 
-  _buildTrackGeometry() {
+  /**
+   * Project normalized 2D oval coordinates (wx, wy) onto a 45-degree 3D-tilted broadcast plane!
+   * wy = -1 is far back straight (smaller perspective), wy = +1 is near home straight (closer & larger).
+   */
+  _project45(wx, wy) {
     const w = this.w || 760;
-    const h = this.h || 440;
+    const h = this.h || 420;
     const cx = w * 0.5;
-    const cy = h * 0.5;
-    const rx = Math.min(w * 0.39, 330);
-    const ry = Math.min(h * 0.34, 160);
-    const isHV = !this.sim || this.sim.venue === "跑馬地";
+    const cy = h * 0.57;
+    const depth = (wy + 1) * 0.5; // 0 = far back, 1 = near front
+    const persp = 0.72 + depth * 0.36; // 45-degree trapezoidal foreshortening!
+    const rx = Math.min(w * 0.41, 340);
+    const ry = Math.min(h * 0.28, 130);
+    const x = cx + wx * rx * persp;
+    const y = cy + wy * ry * (0.88 + depth * 0.14);
+    return { x, y, persp, depth };
+  }
 
+  _buildTrackGeometry() {
+    const isHV = !this.sim || this.sim.venue === "跑馬地";
     const N = 360;
     const pts = [];
     let totalLen = 0;
 
     for (let i = 0; i <= N; i++) {
       const frac = i / N;
-      const theta = Math.PI * 0.5 + 0.22 + frac * Math.PI * 2;
+      // Start at bottom-left-center (Finish Line on near home straight) going clockwise (right-to-left on front straight!)
+      const theta = Math.PI * 0.5 + 0.16 + frac * Math.PI * 2;
       const cosT = Math.cos(theta);
       const sinT = Math.sin(theta);
 
-      const p = isHV ? 2.45 : 2.8;
-      let sx = Math.sign(cosT) * Math.pow(Math.abs(cosT), 2 / p);
-      let sy = Math.sign(sinT) * Math.pow(Math.abs(sinT), 2 / p);
+      const p = isHV ? 2.5 : 2.9;
+      let wx = Math.sign(cosT) * Math.pow(Math.abs(cosT), 2 / p);
+      let wy = Math.sign(sinT) * Math.pow(Math.abs(sinT), 2 / p);
 
       if (isHV) {
-        if (sx > 0) sy *= 0.90 + 0.10 * (1 - sx);
-        if (sy < 0) sx *= 1.03;
+        if (wx > 0) wy *= 0.90 + 0.10 * (1 - wx);
+        if (wy < 0) wx *= 1.03;
       }
 
-      const x = cx + sx * rx;
-      const y = cy + sy * ry;
-      if (i > 0) totalLen += Math.hypot(x - pts[i - 1].x, y - pts[i - 1].y);
-      pts.push({ x, y, s: totalLen });
+      const proj = this._project45(wx, wy);
+      if (i > 0) totalLen += Math.hypot(wx - pts[i - 1].wx, wy - pts[i - 1].wy);
+      pts.push({ wx, wy, x: proj.x, y: proj.y, persp: proj.persp, depth: proj.depth, s: totalLen });
     }
 
     for (let i = 0; i <= N; i++) {
-      pts[i].u = pts[i].s / totalLen;
+      pts[i].u = pts[i].s / (totalLen || 1);
       const prev = pts[(i - 1 + N) % N];
       const next = pts[(i + 1) % N];
-      const tx = next.x - prev.x;
-      const ty = next.y - prev.y;
-      const tLen = Math.hypot(tx, ty) || 1;
-      pts[i].nx = ty / tLen;
-      pts[i].ny = -tx / tLen;
-      pts[i].tx = tx / tLen;
-      pts[i].ty = ty / tLen;
+      const dtx = next.wx - prev.wx;
+      const dty = next.wy - prev.wy;
+      const len = Math.hypot(dtx, dty) || 1;
+      // Outward normal in world coords (lane 0 = inner rail, lane 1 = outer rail)
+      pts[i].twx = dtx / len;
+      pts[i].twy = dty / len;
+      pts[i].nwx = dty / len;
+      pts[i].nwy = -dtx / len;
     }
 
     this._trackPoints = pts;
-    this._trackWidth = Math.max(36, Math.min(54, h * 0.12));
+    this._trackHalfW = 0.175; // world-space track width
   }
 
-  _sampleTrack(u, lane = 0.5) {
+  _sampleTrack45(u, lane = 0.5) {
     const wrapped = ((u % 1) + 1) % 1;
     const pts = this._trackPoints;
     const N = pts.length - 1;
@@ -969,15 +984,18 @@ class TrackRenderer {
     const span = p1.u - p0.u || 1;
     const a = Math.max(0, Math.min(1, (wrapped - p0.u) / span));
 
-    const x = p0.x + (p1.x - p0.x) * a;
-    const y = p0.y + (p1.y - p0.y) * a;
-    const nx = p0.nx + (p1.nx - p0.nx) * a;
-    const ny = p0.ny + (p1.ny - p0.ny) * a;
-    const tx = p0.tx + (p1.tx - p0.tx) * a;
-    const ty = p0.ty + (p1.ty - p0.ty) * a;
+    const wx = p0.wx + (p1.wx - p0.wx) * a;
+    const wy = p0.wy + (p1.wy - p0.wy) * a;
+    const nwx = p0.nwx + (p1.nwx - p0.nwx) * a;
+    const nwy = p0.nwy + (p1.nwy - p0.nwy) * a;
+    const twx = p0.twx + (p1.twx - p0.twx) * a;
+    const twy = p0.twy + (p1.twy - p0.twy) * a;
 
-    const offset = (lane - 0.5) * this._trackWidth;
-    return { x: x + nx * offset, y: y + ny * offset, nx, ny, tx, ty };
+    const offset = (lane - 0.5) * this._trackHalfW * 2;
+    const lx = wx + nwx * offset;
+    const ly = wy + nwy * offset;
+    const proj = this._project45(lx, ly);
+    return { x: proj.x, y: proj.y, persp: proj.persp, depth: proj.depth, twx, twy, wx: lx, wy: ly };
   }
 
   _progressToLoopU(progress) {
@@ -1031,312 +1049,876 @@ class TrackRenderer {
   }
 
   /**
-   * Draw an animated galloping horse silhouette + jockey in silks + bold saddlecloth number!
+   * Draw an adorable SK Japan style Chibi Plush Racing Horse Doll (賽馬公仔) in 3/4 side view!
+   * Default drawing faces LEFT (running right-to-left across the finish wire).
+   * Automatically mirrors cleanly when facing right on the back straight.
    */
-  _drawGallopingHorse(ctx, fh, pos, meta, zoomLevel) {
-    const angle = Math.atan2(pos.ty, pos.tx);
+  _drawPlushHorse(ctx, x, y, scale, facingLeft, fh, meta, isSprint, isCloseUp) {
+    const coat = PLUSH_COATS[(fh.number - 1) % PLUSH_COATS.length];
+    const pCol = meta ? meta.silk_primary : "#1e3a8a";
+    const sCol = meta ? meta.silk_secondary : "#facc15";
+    const bridleCol = BRIDLE_COLORS[(fh.number - 1) % BRIDLE_COLORS.length];
+    const gearStr = String(meta?.gear || "");
+    const hasHood = /\b(?:B|H|CP|V|PC)/.test(gearStr) || fh.number % 4 === 2;
     const isHighlight = this.highlightHorse === fh.number;
     const isLeader = fh.rank === 1;
-    const coat = COAT_COLORS[(fh.number - 1) % COAT_COLORS.length];
 
-    // Gallop stride cycle (faster when sprinting!)
-    const isSprint = fh.progress > 0.72 && fh.progress < 1.01;
-    const strideFreq = isSprint ? 24 : 18;
+    // Bouncy plush gallop animation
+    const freq = isSprint ? 22 : 16;
     const phase = this.isPlaying
-      ? this.currentTime * strideFreq + fh.number * 1.7
-      : fh.number * 1.1;
+      ? this.currentTime * freq + fh.number * 1.9
+      : fh.number * 0.9;
     const stride = Math.sin(phase);
-    const strideCos = Math.cos(phase);
-
-    // Base scale in world coordinates (looks crisp both at 1x overview and 2.4x close-up!)
-    const scale = isHighlight ? 1.18 : 1.0;
+    const bounce = Math.abs(Math.cos(phase)) * (this.isPlaying ? 3.2 : 0);
+    const tilt = this.isPlaying ? stride * 0.085 : 0;
 
     ctx.save();
-    ctx.translate(pos.x, pos.y);
-    ctx.rotate(angle);
-    ctx.scale(scale, scale);
+    ctx.translate(x, y);
 
-    // 1. Speed wake / golden sprint aura behind horse in final 400m
-    if (isSprint && this.isPlaying) {
-      const grad = ctx.createLinearGradient(-26, 0, 2, 0);
-      grad.addColorStop(0, "rgba(250, 204, 21, 0)");
-      grad.addColorStop(
-        1,
-        isLeader ? "rgba(250, 204, 21, 0.55)" : "rgba(52, 211, 153, 0.32)"
-      );
-      ctx.fillStyle = grad;
+    // 1. Ground shadow (stays flat on turf while doll bounces!)
+    ctx.fillStyle = "rgba(0, 0, 0, 0.34)";
+    ctx.beginPath();
+    ctx.ellipse(0, 14 * scale, 22 * scale, 6.2 * scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Highlight / Leader ground ring
+    if (isHighlight || (isLeader && !isCloseUp)) {
+      ctx.strokeStyle = isHighlight ? "#38bdf8" : "#facc15";
+      ctx.lineWidth = isHighlight ? 2.2 : 1.4;
       ctx.beginPath();
-      ctx.moveTo(-26, -4.5);
-      ctx.lineTo(2, -2);
-      ctx.lineTo(2, 2);
-      ctx.lineTo(-26, 4.5);
+      ctx.ellipse(0, 14 * scale, 25 * scale, 8 * scale, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Apply bounce, scale & horizontal flip
+    ctx.translate(0, -bounce * scale);
+    ctx.scale((facingLeft ? 1 : -1) * scale, scale);
+    ctx.rotate(tilt);
+
+    // 2. Golden sprint speed wake behind plush horse in close-up
+    if (isSprint && this.isPlaying) {
+      const wg = ctx.createLinearGradient(16, 0, 46, 0);
+      wg.addColorStop(0, isLeader ? "rgba(250, 204, 21, 0.45)" : "rgba(255, 255, 255, 0.25)");
+      wg.addColorStop(1, "rgba(255, 255, 255, 0)");
+      ctx.fillStyle = wg;
+      ctx.beginPath();
+      ctx.moveTo(16, -7);
+      ctx.lineTo(46, -11);
+      ctx.lineTo(46, 9);
+      ctx.lineTo(16, 7);
       ctx.closePath();
       ctx.fill();
     }
 
-    // 2. Ground drop shadow
-    ctx.fillStyle = "rgba(0, 0, 0, 0.42)";
-    ctx.beginPath();
-    ctx.ellipse(-1, 3.2, 11.5, 4.2, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // 3. Top-3 or Highlight ring around horse
-    if (isHighlight || fh.rank <= 3) {
-      ctx.strokeStyle = isHighlight
-        ? "#38bdf8"
-        : fh.rank === 1
-        ? "#facc15"
-        : fh.rank === 2
-        ? "#e2e8f0"
-        : "#d97706";
-      ctx.lineWidth = isHighlight ? 1.8 : 1.1;
+    // Helper for cute stubby plush leg with black hoof
+    const drawPlushLeg = (lx, ly, angle, darkShade) => {
+      ctx.save();
+      ctx.translate(lx, ly);
+      ctx.rotate(angle);
+      ctx.fillStyle = darkShade ? coat.dark : coat.body;
       ctx.beginPath();
-      ctx.ellipse(0, 0, 15.5, 8.2, 0, 0, Math.PI * 2);
+      ctx.roundRect(-4.2, -1, 8.4, 13, 4);
+      ctx.fill();
+      // Cute rounded black felt hoof
+      ctx.fillStyle = "#18181b";
+      ctx.beginPath();
+      ctx.roundRect(-4.4, 8.5, 8.8, 4.8, 3);
+      ctx.fill();
+      ctx.restore();
+    };
+
+    // 3. Far-side stubby plush legs
+    drawPlushLeg(-5, 4, -stride * 0.55 - 0.15, true);
+    drawPlushLeg(13, 4, stride * 0.55 + 0.15, true);
+
+    // 4. Fluffy plush tail (bouncing on rump)
+    ctx.save();
+    ctx.translate(21, -2);
+    ctx.rotate(-0.35 + stride * 0.22);
+    ctx.fillStyle = coat.mane;
+    ctx.beginPath();
+    ctx.ellipse(5, 1, 7.5, 4.2, 0.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // 5. Plump rounded plush body (soft radial felt gradient)
+    const bodyGrad = ctx.createRadialGradient(3, -5, 3, 5, 0, 22);
+    bodyGrad.addColorStop(0, coat.light);
+    bodyGrad.addColorStop(0.65, coat.body);
+    bodyGrad.addColorStop(1, coat.dark);
+    ctx.fillStyle = bodyGrad;
+    ctx.beginPath();
+    ctx.roundRect(-13, -12, 35, 21, 10.5);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(25, 12, 5, 0.35)";
+    ctx.lineWidth = 0.9;
+    ctx.stroke();
+
+    // 6. Plush Saddlecloth (馬鞍布) in Silk Color + Crisp Large White Number (like Photo 1!)
+    ctx.fillStyle = pCol;
+    ctx.beginPath();
+    ctx.roundRect(-1, -12.6, 18.5, 16.5, 4);
+    ctx.fill();
+    ctx.strokeStyle = sCol;
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+
+    // Saddlecloth number (always un-mirrored so digits read cleanly left-to-right!)
+    ctx.save();
+    ctx.translate(8.4, -3.5);
+    if (!facingLeft) ctx.scale(-1, 1);
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "900 10.5px 'Inter', sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.shadowColor = "rgba(0,0,0,0.75)";
+    ctx.shadowBlur = 2;
+    ctx.fillText(String(fh.number), 0, 0);
+    ctx.shadowBlur = 0;
+    ctx.restore();
+
+    // 7. Champion Red-Gold Fringed Sash (like Photo 1 "安田記念" ribbon!) for Leader or Highlighted horse!
+    if (isLeader || isHighlight) {
+      ctx.fillStyle = isHighlight && !isLeader ? "#0284c7" : "#b91c1c";
+      ctx.beginPath();
+      ctx.roundRect(-6.8, -12.2, 6.2, 18.5, 2);
+      ctx.fill();
+      ctx.strokeStyle = "#facc15";
+      ctx.lineWidth = 1.1;
       ctx.stroke();
+      // Gold fringe tassel at bottom of sash
+      ctx.fillStyle = "#facc15";
+      ctx.fillRect(-6.8, 5.8, 6.2, 3.2);
     }
 
-    // 4. Animated Galloping Legs (4 hooves reaching forward & back)
-    ctx.strokeStyle = coat.mane;
-    ctx.lineWidth = 2.0;
-    ctx.lineCap = "round";
-    // Front legs
-    ctx.beginPath();
-    ctx.moveTo(6, -2.5);
-    ctx.lineTo(10.5 + stride * 3.8, -3.5 - strideCos * 1.1);
-    ctx.moveTo(6, 2.5);
-    ctx.lineTo(10.5 - stride * 3.8, 3.5 + strideCos * 1.1);
-    // Hind legs
-    ctx.moveTo(-6.5, -2.6);
-    ctx.lineTo(-11.0 - stride * 3.6, -3.4 + strideCos * 1.0);
-    ctx.moveTo(-6.5, 2.6);
-    ctx.lineTo(-11.0 + stride * 3.6, 3.4 - strideCos * 1.0);
-    ctx.stroke();
+    // 8. Near-side stubby plush legs
+    drawPlushLeg(-8, 5, stride * 0.62 + 0.1, false);
+    drawPlushLeg(10, 5, -stride * 0.62 - 0.1, false);
 
-    // 5. Flowing Tail
-    ctx.strokeStyle = coat.mane;
-    ctx.lineWidth = 2.1;
-    ctx.beginPath();
-    ctx.moveTo(-9.5, 0);
-    ctx.quadraticCurveTo(-14, stride * 2.2, -16.5, -stride * 1.4);
-    ctx.stroke();
+    // 9. OVERSIZED CUTE SK-JAPAN CHIBI PLUSH HEAD!
+    ctx.save();
+    ctx.translate(-12, -10);
+    ctx.rotate(stride * 0.06);
 
-    // 6. Horse Torso (sleek athletic thoroughbred body)
-    ctx.fillStyle = coat.body;
+    // Fluffy spiky plush mane tuft behind ears
+    ctx.fillStyle = coat.mane;
     ctx.beginPath();
-    ctx.ellipse(-0.5, 0, 10.2, 4.3, 0, 0, Math.PI * 2);
+    ctx.ellipse(6.5, -9.5, 7.5, 4.8, 0.35, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = "rgba(0,0,0,0.45)";
-    ctx.lineWidth = 0.7;
-    ctx.stroke();
 
-    // 7. Extended Neck & Head (bobbing slightly with stride)
-    const headBob = stride * 0.9;
-    ctx.fillStyle = coat.body;
+    // Far ear
+    ctx.fillStyle = coat.dark;
     ctx.beginPath();
-    ctx.moveTo(7.5, -2.3);
-    ctx.lineTo(14.5 + headBob * 0.5, -1.7);
-    ctx.lineTo(16.2 + headBob * 0.6, 0);
-    ctx.lineTo(14.5 + headBob * 0.5, 1.7);
-    ctx.lineTo(7.5, 2.3);
+    ctx.moveTo(-2, -11);
+    ctx.lineTo(-4.5, -18.5);
+    ctx.lineTo(2.5, -13);
     ctx.closePath();
     ctx.fill();
 
-    // Mane stripe along neck
-    ctx.strokeStyle = coat.mane;
-    ctx.lineWidth = 1.3;
+    // Main plump chibi plush head oval
+    const headGrad = ctx.createRadialGradient(-6, -4, 2, -4, -1, 16);
+    headGrad.addColorStop(0, coat.light);
+    headGrad.addColorStop(0.7, coat.body);
+    headGrad.addColorStop(1, coat.dark);
+    ctx.fillStyle = headGrad;
     ctx.beginPath();
-    ctx.moveTo(7.2, 0);
-    ctx.lineTo(13.5 + headBob * 0.5, 0);
+    ctx.ellipse(-4.5, -2, 13.5, 11.2, -0.22, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(25, 12, 5, 0.35)";
+    ctx.lineWidth = 0.8;
     ctx.stroke();
 
-    // Blinkers / white bridle noseband accent
-    ctx.fillStyle = "#f8fafc";
+    // Plump soft muzzle snout
+    ctx.fillStyle = coat.snout;
     ctx.beginPath();
-    ctx.arc(14.4 + headBob * 0.5, 0, 1.0, 0, Math.PI * 2);
+    ctx.ellipse(-13.8, 2.2, 6.8, 6.0, -0.15, 0, Math.PI * 2);
     ctx.fill();
 
-    // 8. Saddlecloth (鞍布) in Silk Primary Color
-    const pCol = meta ? meta.silk_primary : "#10b981";
-    const sCol = meta ? meta.silk_secondary : "#facc15";
-    ctx.fillStyle = pCol;
+    // Subtle plush vertical seam + cute stitched nostrils
+    ctx.strokeStyle = "rgba(60, 28, 12, 0.45)";
+    ctx.lineWidth = 0.7;
     ctx.beginPath();
-    ctx.roundRect(-5.2, -4.1, 8.8, 8.2, 2);
-    ctx.fill();
-    ctx.strokeStyle = sCol;
-    ctx.lineWidth = 1.0;
+    ctx.moveTo(-10.5, -7);
+    ctx.quadraticCurveTo(-13, -1, -13.5, 3);
     ctx.stroke();
 
-    // 9. Jockey crouched on top (shoulders + silk helmet)
-    ctx.fillStyle = pCol;
+    ctx.fillStyle = "#26150d";
     ctx.beginPath();
-    ctx.ellipse(1.2, 0, 3.6, 2.8, 0, 0, Math.PI * 2);
+    ctx.ellipse(-16.8, 2.2, 1.0, 1.8, -0.2, 0, Math.PI * 2);
+    ctx.ellipse(-13.6, 3.0, 0.9, 1.6, -0.1, 0, Math.PI * 2);
     ctx.fill();
-    // Jockey silk stripe
-    ctx.strokeStyle = sCol;
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.moveTo(-0.8, -2.1);
-    ctx.lineTo(3.2, 2.1);
-    ctx.stroke();
-    // Helmet
-    ctx.fillStyle = sCol;
-    ctx.beginPath();
-    ctx.arc(4.8, 0, 2.1, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = "#0f172a";
-    ctx.lineWidth = 0.6;
-    ctx.stroke();
 
-    ctx.restore();
-
-    // 10. Crisp Upright Number Badge (always horizontal & readable!)
-    ctx.save();
-    const badgeR = zoomLevel > 1.5 ? 6.4 : 7.8;
-    const bx = pos.x;
-    const by = pos.y - (zoomLevel > 1.5 ? 11.5 : 13);
-
-    // Mini stamina bar underneath horse in close-up
-    if (zoomLevel > 1.35 || isHighlight) {
-      const barW = 16;
-      const barH = 2.6;
-      const stamCol =
-        fh.stamina > 0.55 ? "#22c55e" : fh.stamina > 0.28 ? "#f59e0b" : "#ef4444";
-      ctx.fillStyle = "rgba(0,0,0,0.65)";
-      ctx.fillRect(pos.x - barW / 2, pos.y + 8.5, barW, barH);
-      ctx.fillStyle = stamCol;
-      ctx.fillRect(pos.x - barW / 2, pos.y + 8.5, barW * Math.max(0.05, fh.stamina), barH);
+    // White diamond forehead blaze (like Photo 1!)
+    if (!hasHood) {
+      ctx.fillStyle = "#f8fafc";
+      ctx.beginPath();
+      ctx.moveTo(-10.2, -9.2);
+      ctx.lineTo(-8.2, -6.5);
+      ctx.lineTo(-10.6, -4.4);
+      ctx.lineTo(-12.0, -7.0);
+      ctx.closePath();
+      ctx.fill();
     }
 
-    // Number pill (colored by silk)
-    ctx.beginPath();
-    ctx.arc(bx, by, badgeR, 0, Math.PI * 2);
-    ctx.fillStyle = pCol;
-    ctx.fill();
-    ctx.strokeStyle = isLeader ? "#facc15" : sCol;
-    ctx.lineWidth = isLeader ? 1.6 : 1.1;
-    ctx.stroke();
-
-    ctx.fillStyle = "#ffffff";
-    ctx.font = `900 ${zoomLevel > 1.5 ? 8 : 9}px 'Inter', sans-serif`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.shadowColor = "rgba(0,0,0,0.9)";
-    ctx.shadowBlur = 2;
-    ctx.fillText(String(fh.number), bx, by + 0.4);
-    ctx.shadowBlur = 0;
-
-    // In Close-Up mode (zoom > 1.45), show horse Chinese name for Top 4 & highlighted horse!
-    const showName =
-      isHighlight ||
-      (zoomLevel > 1.45 && fh.rank <= 4) ||
-      (isLeader && fh.progress > 0.04);
-    if (showName && meta) {
-      const label = `${fh.number} ${meta.name_zh}`;
-      const fontSize = zoomLevel > 1.5 ? 7.5 : 9.5;
-      ctx.font = `700 ${fontSize}px 'Noto Sans TC', sans-serif`;
-      const twText = ctx.measureText(label).width + 7;
-      const pillH = fontSize + 4;
-      const px = bx - twText / 2;
-      const py = by - badgeR - pillH - 2;
-      ctx.fillStyle = isHighlight
-        ? "rgba(14, 165, 233, 0.92)"
-        : isLeader
-        ? "rgba(202, 138, 4, 0.92)"
-        : "rgba(10, 20, 16, 0.86)";
-      ctx.strokeStyle = isHighlight ? "#7dd3fc" : isLeader ? "#fef08a" : "rgba(255,255,255,0.3)";
-      ctx.lineWidth = 0.8;
+    if (hasHood) {
+      // Cute Plush Racing Hood / Blinkers (like the Blue & Black hooded dolls in Photo 1!)
+      ctx.fillStyle = pCol;
       ctx.beginPath();
-      ctx.roundRect(px, py, twText, pillH, 3);
+      ctx.ellipse(-2.2, -3.4, 11.2, 9.8, -0.2, -Math.PI * 0.75, Math.PI * 0.55);
+      ctx.closePath();
+      ctx.fill();
+      // White decorative hood trim strap
+      ctx.strokeStyle = "#f8fafc";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-8.5, -10.5);
+      ctx.lineTo(3.5, -6.5);
+      ctx.stroke();
+      // Cute white-rimmed blinkers eye ring
+      ctx.fillStyle = "#f8fafc";
+      ctx.beginPath();
+      ctx.arc(-6.2, -1.8, 4.1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = coat.body;
+      ctx.beginPath();
+      ctx.arc(-6.2, -1.8, 2.9, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      // Classic Plush Bridle Straps + Metallic Silver Cheek Bit Ring (like Photo 1!)
+      ctx.strokeStyle = bridleCol;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(-11.2, -9.8);
+      ctx.lineTo(3.5, -4.8);
+      ctx.moveTo(2.0, -5.2);
+      ctx.lineTo(-9.5, 4.5);
+      ctx.stroke();
+
+      // Shiny metallic silver cheek bit ring (O)
+      ctx.strokeStyle = "#e2e8f0";
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(-9.8, 4.8, 2.7, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Glossy Black Button Eye + Specular Highlight Dot!
+    ctx.fillStyle = "#09090b";
+    ctx.beginPath();
+    ctx.arc(-6.2, -1.8, 2.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(-6.9, -2.5, 0.75, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Near cute felt ear
+    ctx.fillStyle = hasHood ? pCol : coat.body;
+    ctx.beginPath();
+    ctx.moveTo(1.5, -9.5);
+    ctx.lineTo(4.2, -17.8);
+    ctx.lineTo(7.8, -9.8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = hasHood ? "#f8fafc" : coat.snout;
+    ctx.beginPath();
+    ctx.moveTo(3.0, -10.5);
+    ctx.lineTo(4.4, -15.2);
+    ctx.lineTo(6.2, -10.6);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.restore(); // end head
+    ctx.restore(); // end plush doll
+
+    // 10. Crisp Name / Number Label Tag (shown cleanly for Top 4 in close-up, Leader, or Highlighted!)
+    const showLabel =
+      isHighlight ||
+      (isCloseUp && fh.rank <= 4) ||
+      (!isCloseUp && (isLeader || fh.rank <= 2));
+    if (showLabel && meta) {
+      ctx.save();
+      const fontSize = isCloseUp ? 10.5 : 9;
+      ctx.font = `800 ${fontSize}px 'Noto Sans TC', sans-serif`;
+      const label = `${fh.number}號 ${meta.name_zh}`;
+      const tw = ctx.measureText(label).width + 10;
+      const th = fontSize + 6;
+      const lx = x - tw / 2;
+      const ly = y - (isCloseUp ? 36 * scale : 28 * scale) - th;
+
+      ctx.fillStyle = isHighlight
+        ? "rgba(2, 132, 199, 0.92)"
+        : isLeader
+        ? "rgba(180, 83, 9, 0.92)"
+        : "rgba(6, 18, 13, 0.84)";
+      ctx.strokeStyle = isHighlight ? "#7dd3fc" : isLeader ? "#fde047" : "rgba(255,255,255,0.28)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(lx, ly, tw, th, 4);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = "#ffffff";
-      ctx.fillText(label, bx, py + pillH / 2 + 0.3);
-    }
 
-    ctx.restore();
+      ctx.fillStyle = "#ffffff";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(label, x, ly + th / 2 + 0.5);
+      ctx.restore();
+    }
   }
 
-  _computeCamera(state) {
+  /**
+   * Draw the 45-degree tilted 3D stadium & oval racecourse overview!
+   */
+  _renderOverview45(ctx, state) {
     const w = this.w;
     const h = this.h;
-    if (!this.autoZoom || !this.sim || !state) {
-      this._camZoom += (1.0 - this._camZoom) * 0.14;
-      this._camX += (w * 0.5 - this._camX) * 0.14;
-      this._camY += (h * 0.5 - this._camY) * 0.14;
-      return { zoom: this._camZoom, x: this._camX, y: this._camY, isSprintCam: false };
+    const awt = this._isAwt();
+
+    // 1. Stadium sky/atmosphere gradient (twilight/daytime grandstand depth!)
+    const sky = ctx.createLinearGradient(0, 0, 0, h);
+    sky.addColorStop(0, "#0b1f18");
+    sky.addColorStop(0.28, "#102d22");
+    sky.addColorStop(0.6, "#091a13");
+    sky.addColorStop(1, "#050d0a");
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, w, h);
+
+    // Distant Grandstand Silhouette & Stadium Floodlights at top (gives instant 45° depth!)
+    ctx.save();
+    ctx.fillStyle = "rgba(15, 38, 30, 0.9)";
+    ctx.beginPath();
+    ctx.moveTo(w * 0.14, h * 0.22);
+    ctx.lineTo(w * 0.22, h * 0.10);
+    ctx.lineTo(w * 0.78, h * 0.10);
+    ctx.lineTo(w * 0.86, h * 0.22);
+    ctx.closePath();
+    ctx.fill();
+    // Glowing grandstand roof lights
+    ctx.fillStyle = "rgba(254, 240, 138, 0.22)";
+    ctx.fillRect(w * 0.22, h * 0.10, w * 0.56, 4);
+    for (let i = 0; i < 4; i++) {
+      const fx = w * (0.20 + i * 0.20);
+      const lg = ctx.createRadialGradient(fx, h * 0.09, 2, fx, h * 0.12, 95);
+      lg.addColorStop(0, "rgba(254, 249, 195, 0.26)");
+      lg.addColorStop(1, "rgba(254, 249, 195, 0)");
+      ctx.fillStyle = lg;
+      ctx.fillRect(fx - 95, 0, 190, 140);
+    }
+    ctx.restore();
+
+    // 2. Build Outer & Inner Rail Polygons in 45° Perspective
+    const steps = 160;
+    const outerPts = [];
+    const innerPts = [];
+    const midPts = [];
+    for (let i = 0; i <= steps; i++) {
+      const u = i / steps;
+      outerPts.push(this._sampleTrack45(u, 1.05));
+      innerPts.push(this._sampleTrack45(u, -0.05));
+      midPts.push(this._sampleTrack45(u, 0.5));
     }
 
-    const sorted = [...state.horses].sort((a, b) => b.progress - a.progress);
-    const leader = sorted[0];
-    const leaderProg = leader ? leader.progress : 0;
+    // Track drop shadow / apron
+    ctx.save();
+    ctx.beginPath();
+    outerPts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y + 8) : ctx.lineTo(p.x, p.y + 8)));
+    ctx.closePath();
+    ctx.fillStyle = "rgba(0,0,0,0.45)";
+    ctx.fill();
 
-    // Trigger close-up zoom in the final 28% (home straight sprint!)
-    let targetZoom = 1.0;
-    let targetX = w * 0.5;
-    let targetY = h * 0.5;
-    let isSprintCam = false;
+    // Track surface (filled outer ring minus inner infield using evenodd!)
+    ctx.beginPath();
+    outerPts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+    ctx.closePath();
+    innerPts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+    ctx.closePath();
 
-    if (leaderProg > 0.70) {
-      isSprintCam = true;
-      const ramp = Math.min(1, (leaderProg - 0.70) / 0.14);
-      targetZoom = 1.0 + easeInOutCubic(ramp) * 1.45; // Smoothly zooms to 2.45x!
+    const surfGrad = ctx.createLinearGradient(0, h * 0.22, 0, h * 0.90);
+    if (awt) {
+      surfGrad.addColorStop(0, "#754c29");
+      surfGrad.addColorStop(0.5, "#94643b");
+      surfGrad.addColorStop(1, "#a9774b");
+    } else {
+      surfGrad.addColorStop(0, "#14532d");
+      surfGrad.addColorStop(0.5, "#16803c");
+      surfGrad.addColorStop(1, "#22a54f");
+    }
+    ctx.fillStyle = surfGrad;
+    ctx.fill("evenodd");
 
-      // Focus slightly ahead of the top-3 battle centroid toward the finish line
-      const topN = sorted.slice(0, Math.min(3, sorted.length));
-      let avgX = 0;
-      let avgY = 0;
-      for (const hObj of topN) {
-        const u = this._progressToLoopU(Math.min(1.01, hObj.progress));
-        const p = this._sampleTrack(u, hObj.lane);
-        avgX += p.x;
-        avgY += p.y;
+    // Infield lush grass oval
+    ctx.beginPath();
+    innerPts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+    ctx.closePath();
+    const inGrad = ctx.createLinearGradient(0, h * 0.30, 0, h * 0.78);
+    inGrad.addColorStop(0, "#0b2e1d");
+    inGrad.addColorStop(1, "#0f3d26");
+    ctx.fillStyle = inGrad;
+    ctx.fill();
+
+    // Subtle mid-track dashed lane line
+    ctx.beginPath();
+    midPts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+    ctx.closePath();
+    ctx.setLineDash([6, 8]);
+    ctx.strokeStyle = "rgba(255,255,255,0.18)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Upright 3D White Running Rail Posts (Back & Inner Rail!)
+    const draw3DRail = (ptsArr, railH, col) => {
+      // Vertical posts every 5 steps
+      ctx.strokeStyle = "rgba(226, 232, 240, 0.55)";
+      ctx.lineWidth = 1.2;
+      for (let i = 0; i < steps; i += 5) {
+        const p = ptsArr[i];
+        const ph = railH * p.persp;
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y);
+        ctx.lineTo(p.x, p.y - ph);
+        ctx.stroke();
       }
-      avgX /= topN.length;
-      avgY /= topN.length;
+      // Top rail bar
+      ctx.beginPath();
+      ptsArr.forEach((p, i) => {
+        const ph = railH * p.persp;
+        if (i === 0) ctx.moveTo(p.x, p.y - ph);
+        else ctx.lineTo(p.x, p.y - ph);
+      });
+      ctx.closePath();
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 2.0;
+      ctx.stroke();
+    };
 
-      // Blend slightly toward the Finish Line as they approach the wire
-      if (leaderProg > 0.90) {
-        const finP = this._sampleTrack(0, 0.45);
-        const finBlend = Math.min(1, (leaderProg - 0.90) / 0.10) * 0.45;
-        avgX = avgX * (1 - finBlend) + finP.x * finBlend;
-        avgY = avgY * (1 - finBlend) + finP.y * finBlend;
-      }
+    draw3DRail(innerPts, 7, "#f8fafc");
+    draw3DRail(outerPts, 8, "rgba(241, 245, 249, 0.72)");
+    ctx.restore();
 
-      targetX = avgX;
-      targetY = avgY;
+    // 3. Upright 3D Distance Poles (200m, 400m, 800m)
+    const dist = this.sim ? this.sim.distance : 1200;
+    const poles = [200, 400, 800, 1200].filter((d) => d < dist);
+    for (const rem of poles) {
+      const u = this._progressToLoopU((dist - rem) / dist);
+      const pIn = this._sampleTrack45(u, 0.0);
+      const pOut = this._sampleTrack45(u, 1.0);
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(pIn.x, pIn.y);
+      ctx.lineTo(pOut.x, pOut.y);
+      ctx.strokeStyle = rem <= 400 ? "rgba(250, 204, 21, 0.5)" : "rgba(255,255,255,0.2)";
+      ctx.setLineDash([4, 4]);
+      ctx.lineWidth = rem === 400 ? 1.6 : 1;
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // 3D upright marker pole on outer edge
+      const poleH = 18 * pOut.persp;
+      ctx.strokeStyle = rem <= 400 ? "#facc15" : "#e2e8f0";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(pOut.x, pOut.y);
+      ctx.lineTo(pOut.x, pOut.y - poleH);
+      ctx.stroke();
+      ctx.fillStyle = rem <= 400 ? "#facc15" : "#cbd5e1";
+      ctx.font = "700 9px 'Inter', sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(`${rem}m`, pOut.x, pOut.y - poleH - 4);
+      ctx.restore();
     }
 
-    // Smooth camera damping (instant if seeking/paused)
-    const lerp = this.isPlaying ? 0.11 : 1.0;
-    this._camZoom += (targetZoom - this._camZoom) * lerp;
-    this._camX += (targetX - this._camX) * lerp;
-    this._camY += (targetY - this._camY) * lerp;
+    // 4. 3D Starting Gate & Finish Line (with Mini Yellow-Orange Flowerbed!)
+    const startU = this._progressToLoopU(0);
+    const sIn = this._sampleTrack45(startU, -0.02);
+    const sOut = this._sampleTrack45(startU, 1.02);
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(sIn.x, sIn.y);
+    ctx.lineTo(sOut.x, sOut.y);
+    ctx.strokeStyle = "#38bdf8";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.fillStyle = "#38bdf8";
+    ctx.font = "700 9.5px 'Noto Sans TC', sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("起步閘廂", (sIn.x + sOut.x) / 2, Math.min(sIn.y, sOut.y) - 12);
+    ctx.restore();
 
-    return { zoom: this._camZoom, x: this._camX, y: this._camY, isSprintCam };
+    // Finish Line Wire + Mini HKJC Flowerbed at u=0
+    const fIn = this._sampleTrack45(0, -0.04);
+    const fOut = this._sampleTrack45(0, 1.04);
+    ctx.save();
+    // Mini yellow-orange flowerbed beside inner finish post
+    ctx.fillStyle = "#facc15";
+    ctx.beginPath();
+    ctx.ellipse(fIn.x, fIn.y - 6, 15, 6, 0, Math.PI, 0);
+    ctx.fill();
+    ctx.fillStyle = "#f97316";
+    ctx.beginPath();
+    ctx.ellipse(fIn.x, fIn.y - 6, 10, 4, 0, Math.PI, 0);
+    ctx.fill();
+    // Crisp white finish line across track
+    ctx.beginPath();
+    ctx.moveTo(fIn.x, fIn.y);
+    ctx.lineTo(fOut.x, fOut.y);
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 2.6;
+    ctx.stroke();
+    // Tall 3D red/gold winning post
+    ctx.strokeStyle = "#facc15";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(fIn.x, fIn.y);
+    ctx.lineTo(fIn.x, fIn.y - 24);
+    ctx.stroke();
+    ctx.fillStyle = "#ef4444";
+    ctx.beginPath();
+    ctx.arc(fIn.x, fIn.y - 26, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#facc15";
+    ctx.font = "800 10px 'Noto Sans TC', sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("🏁 終點 FINISH", fOut.x, fOut.y + 14);
+    ctx.restore();
+
+    // 5. Infield Broadcast Scoreboard HUD
+    if (this.sim) {
+      const cx = w * 0.5;
+      const cy = h * 0.55;
+      ctx.save();
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "rgba(250, 204, 21, 0.95)";
+      ctx.font = "800 12.5px 'Noto Sans TC', sans-serif";
+      ctx.fillText(`${this.sim.venue} · 第 ${this.sim.race_no} 場 ${this.sim.race_name_zh}`, cx, cy - 28);
+      ctx.fillStyle = "rgba(203, 213, 225, 0.85)";
+      ctx.font = "600 10.5px 'Noto Sans TC', sans-serif";
+      const surfTxt = awt ? "全天候泥地" : "草地";
+      ctx.fillText(`${this.sim.race_class} · ${this.sim.distance}米(${surfTxt}) · 45°立體視角`, cx, cy - 11);
+
+      const tVal = state ? state.t : 0;
+      const mins = Math.floor(tVal / 60);
+      const secs = (tVal % 60).toFixed(2).padStart(5, "0");
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "800 22px 'JetBrains Mono', Consolas, monospace";
+      ctx.fillText(`${mins}:${secs}`, cx, cy + 12);
+
+      const remDist = state ? Math.max(0, Math.round(this.sim.distance - state.leader_dist)) : this.sim.distance;
+      ctx.fillStyle = remDist === 0 ? "#facc15" : "#4ade80";
+      ctx.font = "700 11px 'Noto Sans TC', sans-serif";
+      ctx.fillText(remDist === 0 ? "🏁 衝線完成！" : `距離終點 ${remDist} 米`, cx, cy + 32);
+      ctx.restore();
+    }
+
+    // 6. Render Turf/Sand Kick Particles
+    for (const p of this._particles) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, p.life / p.maxLife) * 0.8;
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 7. Depth-Sorted (Painter's Algorithm by screen Y!) 45° Plush Horse Dolls!
+    if (state) {
+      const renderItems = state.horses.map((fh) => {
+        const u = this._progressToLoopU(fh.progress);
+        const pos = this._sampleTrack45(u, fh.lane);
+        return { fh, pos };
+      });
+      // Draw far horses (smaller Y) FIRST, near horses (larger Y) ON TOP!
+      renderItems.sort((a, b) => a.pos.y - b.pos.y);
+
+      for (const { fh, pos } of renderItems) {
+        const meta = this.horseMeta.get(fh.number);
+        const facingLeft = pos.twx < 0;
+        const dollScale = (0.50 + pos.depth * 0.24) * (w < 460 ? 0.86 : 1.0);
+        if (this.isPlaying && fh.progress > 0.01 && fh.progress < 1.02) {
+          this._spawnKickParticle(pos.x, pos.y, facingLeft ? 1 : -1, fh.progress > 0.72, dollScale);
+        }
+        this._drawPlushHorse(ctx, pos.x, pos.y, dollScale, facingLeft, fh, meta, fh.progress > 0.72, false);
+      }
+    }
+  }
+
+  /**
+   * Authentic HKJC TV Broadcast Side-View Finish-Line Close-Up (Matches Photo 3!)
+   * Lush horizontal mowed turf, white running rail, yellow-orange marigold flowerbed arch,
+   * race-name banners, crisp vertical white photo-finish wire, and large sprinting plush dolls!
+   */
+  _renderFinishCloseUp(ctx, state) {
+    const w = this.w;
+    const h = this.h;
+    const awt = this._isAwt();
+    const dist = this.sim ? this.sim.distance : 1200;
+
+    // Leader distance in meters
+    const leaderProg = state ? Math.max(...state.horses.map((x) => x.progress)) : 0.8;
+    const leaderM = leaderProg * dist;
+
+    // Broadcast camera tracks leader smoothly, then eases & locks dead-center on the Finish Wire!
+    const pxPerM = Math.max(10, w / 44); // ~44m visible width (classic TV finish camera zoom)
+    const remM = dist - leaderM;
+    const camM =
+      remM > 16
+        ? leaderM + 5
+        : dist - Math.max(0, remM) * (11 / 16) * (Math.max(0, remM) / 16);
+    const xOfDist = (dM) => w * 0.46 + (camM - dM) * pxPerM; // running RIGHT-TO-LEFT (higher dM = further LEFT!)
+
+    const railY = Math.round(h * 0.30);
+
+    // 1. Background Stand Wall / Upper Apron (above the running rail, like Photo 3!)
+    const wallGrad = ctx.createLinearGradient(0, 0, 0, railY);
+    wallGrad.addColorStop(0, "#7c7267");
+    wallGrad.addColorStop(0.45, "#a3988c");
+    wallGrad.addColorStop(1, "#3f4f42");
+    ctx.fillStyle = wallGrad;
+    ctx.fillRect(0, 0, w, railY);
+
+    // Subtle trackside greenery behind rail
+    ctx.fillStyle = "#2d5a34";
+    ctx.fillRect(0, railY - 14, w, 16);
+
+    // 2. Lush Striped Turf (or Textured All Weather Dirt) from railY to bottom!
+    const grassGrad = ctx.createLinearGradient(0, railY, 0, h);
+    if (awt) {
+      grassGrad.addColorStop(0, "#7a5330");
+      grassGrad.addColorStop(0.45, "#9c6d42");
+      grassGrad.addColorStop(1, "#6b4728");
+    } else {
+      grassGrad.addColorStop(0, "#357a38");
+      grassGrad.addColorStop(0.4, "#439444");
+      grassGrad.addColorStop(0.8, "#38823a");
+      grassGrad.addColorStop(1, "#2a692c");
+    }
+    ctx.fillStyle = grassGrad;
+    ctx.fillRect(0, railY, w, h - railY);
+
+    // Scrolling mowed vertical turf stripes (gives sensational speed feeling!)
+    const stripeM = 8;
+    const firstStripe = Math.floor((camM - 40) / stripeM) * stripeM;
+    for (let sm = firstStripe; sm <= camM + 45; sm += stripeM) {
+      const sx0 = xOfDist(sm + stripeM);
+      const sx1 = xOfDist(sm);
+      if (Math.round(sm / stripeM) % 2 === 0) {
+        ctx.fillStyle = awt ? "rgba(255, 224, 178, 0.06)" : "rgba(255, 255, 255, 0.055)";
+        ctx.fillRect(sx0, railY, sx1 - sx0, h - railY);
+      }
+    }
+
+    // 3. Scrolling HKJC Advertising Boards, Navy Emblem Flags & Iconic Marigold Flowerbed at Finish Line!
+    const finX = xOfDist(dist);
+
+    // Repeating white sponsor boards along rail (like "董事盃 2022 STEWARDS' CUP" in Photo 3!)
+    const boardSpacingM = 36;
+    const firstBoard = Math.floor((camM - 55) / boardSpacingM) * boardSpacingM;
+    const raceTitle = this.sim ? `HKJC ${this.sim.venue} · ${this.sim.race_name_zh}` : "HKJC RACE";
+    for (let bm = firstBoard; bm <= camM + 55; bm += boardSpacingM) {
+      if (Math.abs(bm - dist) < 18) continue; // reserve center for the iconic flowerbed!
+      const bx = xOfDist(bm);
+      const bw = Math.min(230, pxPerM * 16);
+      const bh = 28;
+      const by = railY - bh - 12;
+
+      // White advertising board
+      ctx.fillStyle = "#f1f5f9";
+      ctx.fillRect(bx - bw / 2, by, bw, bh);
+      ctx.strokeStyle = "#cbd5e1";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(bx - bw / 2, by, bw, bh);
+
+      ctx.fillStyle = "#1e3a5f";
+      ctx.font = "800 11px 'Noto Sans TC', sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(raceTitle, bx, by + bh / 2);
+
+      // Navy HKJC Crest Banner next to board
+      const flagX = bx - bw / 2 - 28;
+      ctx.fillStyle = "#1e3a5f";
+      ctx.fillRect(flagX, by - 14, 24, bh + 18);
+      ctx.strokeStyle = "#facc15";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(flagX + 12, by + 4, 7, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // ICONIC HKJC YELLOW-AND-ORANGE MARIGOLD FLOWERBED + WHITE FINISHING BOX AT finX (EXACTLY LIKE PHOTO 3!!)
+    if (finX > -220 && finX < w + 220) {
+      ctx.save();
+      const fbW = Math.min(220, w * 0.38);
+      const fbH = Math.min(58, railY * 0.62);
+
+      // Outer orange marigold arch
+      ctx.fillStyle = "#ea580c";
+      ctx.beginPath();
+      ctx.ellipse(finX, railY - 6, fbW * 0.52, fbH, 0, Math.PI, 0);
+      ctx.fill();
+
+      // Inner bright yellow marigold floral mound
+      ctx.fillStyle = "#facc15";
+      ctx.beginPath();
+      ctx.ellipse(finX, railY - 6, fbW * 0.45, fbH * 0.86, 0, Math.PI, 0);
+      ctx.fill();
+
+      // Floral blossom texture dots (yellow & orange marigolds)
+      for (let i = -9; i <= 9; i++) {
+        const ang = Math.PI + ((i + 10) / 20) * Math.PI;
+        const fx = finX + Math.cos(ang) * fbW * 0.39;
+        const fy = railY - 8 + Math.sin(ang) * fbH * 0.72;
+        ctx.fillStyle = i % 2 === 0 ? "#fef08a" : "#f97316";
+        ctx.beginPath();
+        ctx.arc(fx, fy, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Flanking white sponsor boards left & right of flowerbed
+      const sideBW = 140;
+      ctx.fillStyle = "#f8fafc";
+      ctx.fillRect(finX - fbW * 0.54 - sideBW, railY - 38, sideBW, 26);
+      ctx.fillRect(finX + fbW * 0.54, railY - 38, sideBW, 26);
+      ctx.fillStyle = "#1e3a5f";
+      ctx.font = "800 10.5px 'Noto Sans TC', sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(raceTitle.slice(0, 14), finX - fbW * 0.54 - sideBW / 2, railY - 25);
+      ctx.fillText(raceTitle.slice(0, 14), finX + fbW * 0.54 + sideBW / 2, railY - 25);
+
+      // White tiered HKJC Winning Post Box in center of flowerbed
+      ctx.fillStyle = "#f8fafc";
+      ctx.fillRect(finX - 46, railY - 24, 92, 20);
+      ctx.fillRect(finX - 24, railY - 36, 48, 14);
+      ctx.strokeStyle = "#cbd5e1";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(finX - 46, railY - 24, 92, 20);
+
+      // Tall Dark-Green / Gold Winning Post Mirror Pillar
+      ctx.fillStyle = "#14532d";
+      ctx.fillRect(finX - 5, 0, 10, railY - 6);
+      ctx.fillStyle = "#e2e8f0";
+      ctx.fillRect(finX - 1.5, 0, 3, railY - 6);
+      ctx.restore();
+    }
+
+    // 4. Crisp White Horizontal Running Rail + Scrolling Vertical Posts
+    ctx.save();
+    const postSpacingM = 6;
+    const firstPost = Math.floor((camM - 35) / postSpacingM) * postSpacingM;
+    ctx.strokeStyle = "#e2e8f0";
+    ctx.lineWidth = 2.4;
+    for (let pm = firstPost; pm <= camM + 35; pm += postSpacingM) {
+      const px = xOfDist(pm);
+      ctx.beginPath();
+      ctx.moveTo(px, railY - 12);
+      ctx.lineTo(px, railY + 5);
+      ctx.stroke();
+    }
+    ctx.fillStyle = "#f8fafc";
+    ctx.fillRect(0, railY - 12, w, 4.5);
+    ctx.fillStyle = "rgba(0,0,0,0.22)";
+    ctx.fillRect(0, railY + 4, w, 4);
+    ctx.restore();
+
+    // 5. Scrolling Distance Marker Lines (200m, 100m, 50m)
+    for (const rem of [200, 100, 50]) {
+      const mx = xOfDist(dist - rem);
+      if (mx > 0 && mx < w) {
+        ctx.save();
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.25)";
+        ctx.setLineDash([5, 6]);
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(mx, railY + 4);
+        ctx.lineTo(mx, h);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = "#fef08a";
+        ctx.font = "800 10px 'Inter', sans-serif";
+        ctx.fillText(`${rem}m`, mx + 4, railY + 18);
+        ctx.restore();
+      }
+    }
+
+    // 6. CRISP VERTICAL WHITE PHOTO-FINISH WIRE LINE (EXACTLY LIKE PHOTO 3!!)
+    if (finX > -20 && finX < w + 20) {
+      ctx.save();
+      // Subtle glow around wire
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.35)";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(finX, 0);
+      ctx.lineTo(finX, h);
+      ctx.stroke();
+      // Razor-sharp white finish wire
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(finX, 0);
+      ctx.lineTo(finX, h);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 7. Render Kick Particles in Close-Up
+    for (const p of this._particles) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, p.life / p.maxLife) * 0.85;
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 8. Large, Adorable Plush Horse Dolls Sprinting RIGHT-TO-LEFT Across the Wire (Sorted Back-to-Front by Lane!)
+    if (state) {
+      const topLaneY = railY + 34;
+      const botLaneY = h - 78;
+      const drawList = state.horses.map((fh) => {
+        const dM = fh.progress * dist;
+        const hx = xOfDist(dM);
+        const hy = topLaneY + fh.lane * (botLaneY - topLaneY);
+        const laneDepth = 0.88 + fh.lane * 0.32;
+        const scale = (w < 460 ? 1.08 : 1.32) * laneDepth;
+        return { fh, hx, hy, scale };
+      });
+      // Sort by lane Y so outer/foreground dolls overlap inner/background dolls naturally (like Photo 3!)
+      drawList.sort((a, b) => a.hy - b.hy);
+
+      for (const { fh, hx, hy, scale } of drawList) {
+        if (hx < -90 || hx > w + 90) continue;
+        const meta = this.horseMeta.get(fh.number);
+        if (this.isPlaying && fh.progress < 1.025) {
+          this._spawnKickParticle(hx, hy, 1, true, scale * 0.9);
+        }
+        this._drawPlushHorse(ctx, hx, hy, scale, true, fh, meta, true, true);
+      }
+    }
   }
 
   _drawMiniRadar(ctx, state) {
-    const rw = 138;
-    const rh = 82;
-    const rx = 14;
-    const ry = 14;
+    const rw = 118;
+    const rh = 68;
+    const rx = 12;
+    const ry = 12;
 
     ctx.save();
-    ctx.fillStyle = "rgba(6, 15, 11, 0.85)";
-    ctx.strokeStyle = "rgba(250, 204, 21, 0.45)";
+    ctx.fillStyle = "rgba(6, 15, 11, 0.82)";
+    ctx.strokeStyle = "rgba(250, 204, 21, 0.5)";
     ctx.lineWidth = 1.2;
     ctx.beginPath();
     ctx.roundRect(rx, ry, rw, rh, 8);
     ctx.fill();
     ctx.stroke();
 
-    const scaleX = (rw - 24) / this.w;
-    const scaleY = (rh - 18) / this.h;
-    const sc = Math.min(scaleX, scaleY);
+    const sc = Math.min((rw - 20) / this.w, (rh - 18) / this.h);
     const ox = rx + rw / 2 - (this.w * sc) / 2;
-    const oy = ry + rh / 2 - (this.h * sc) / 2;
+    const oy = ry + rh / 2 - (this.h * sc) / 2 + 3;
 
-    // Mini track outline
     ctx.beginPath();
     this._trackPoints.forEach((p, i) => {
       const mx = ox + p.x * sc;
@@ -1345,97 +1927,85 @@ class TrackRenderer {
       else ctx.lineTo(mx, my);
     });
     ctx.closePath();
-    const isAWT = this.sim && this.sim.surface && this.sim.surface.includes("全天候");
-    ctx.strokeStyle = isAWT ? "#92623a" : "#15803d";
-    ctx.lineWidth = 6;
+    ctx.strokeStyle = this._isAwt() ? "#92623a" : "#15803d";
+    ctx.lineWidth = 5;
     ctx.stroke();
 
-    // Finish mark on radar
-    const fp = this._sampleTrack(0, 0.5);
+    const fp = this._sampleTrack45(0, 0.5);
     ctx.fillStyle = "#facc15";
     ctx.fillRect(ox + fp.x * sc - 1.5, oy + fp.y * sc - 4, 3, 8);
 
-    // Horse dots on radar
     for (const fh of state.horses) {
-      const u = this._progressToLoopU(fh.progress);
-      const p = this._sampleTrack(u, fh.lane);
+      const p = this._sampleTrack45(this._progressToLoopU(fh.progress), fh.lane);
       const meta = this.horseMeta.get(fh.number);
       ctx.beginPath();
-      ctx.arc(ox + p.x * sc, oy + p.y * sc, fh.rank === 1 ? 3.2 : 2.1, 0, Math.PI * 2);
+      ctx.arc(ox + p.x * sc, oy + p.y * sc, fh.rank === 1 ? 3 : 2, 0, Math.PI * 2);
       ctx.fillStyle = fh.rank === 1 ? "#facc15" : meta ? meta.silk_primary : "#34d399";
       ctx.fill();
     }
 
-    ctx.fillStyle = "rgba(250, 204, 21, 0.9)";
-    ctx.font = "700 9px 'Noto Sans TC', sans-serif";
-    ctx.fillText("全場雷達", rx + 8, ry + 13);
+    ctx.fillStyle = "rgba(250, 204, 21, 0.92)";
+    ctx.font = "700 8.5px 'Noto Sans TC', sans-serif";
+    ctx.fillText("全場雷達", rx + 7, ry + 11);
     ctx.restore();
   }
 
-  _drawBroadcastOverlays(ctx, state, cam) {
+  _drawBroadcastOverlays(ctx, state, isCloseUp) {
     const w = this.w;
     const h = this.h;
     if (!this.sim || !state) return;
 
-    const leaderProg = Math.max(...state.horses.map((fh) => fh.progress));
     const remDist = Math.max(0, Math.round(this.sim.distance - state.leader_dist));
     const isFinished = state.t >= this.sim.replay_duration - 0.05;
 
-    // 1. Exciting Sprint Vignette + Live Broadcast Banner during Close-Up
-    if (cam.zoom > 1.2) {
-      const vig = ctx.createRadialGradient(w / 2, h / 2, h * 0.25, w / 2, h / 2, w * 0.65);
-      vig.addColorStop(0, "rgba(0,0,0,0)");
-      vig.addColorStop(1, "rgba(0,0,0,0.48)");
-      ctx.fillStyle = vig;
-      ctx.fillRect(0, 0, w, h);
-
-      // Picture-in-Picture radar
+    if (isCloseUp) {
       this._drawMiniRadar(ctx, state);
 
-      // Top-right broadcast telemetry pill
+      // Top-right HKJC Broadcast Telemetry Box
       const mins = Math.floor(state.t / 60);
       const secs = (state.t % 60).toFixed(2).padStart(5, "0");
+      const boxW = Math.min(194, w * 0.48);
       ctx.save();
-      ctx.fillStyle = "rgba(6, 15, 11, 0.88)";
+      ctx.fillStyle = "rgba(6, 15, 11, 0.86)";
       ctx.strokeStyle = "#facc15";
       ctx.lineWidth = 1.4;
       ctx.beginPath();
-      ctx.roundRect(w - 210, 14, 196, 52, 9);
+      ctx.roundRect(w - boxW - 12, 12, boxW, 48, 9);
       ctx.fill();
       ctx.stroke();
 
       ctx.fillStyle = isFinished ? "#facc15" : "#ef4444";
-      ctx.font = "800 11px 'Noto Sans TC', sans-serif";
+      ctx.font = "800 10.5px 'Noto Sans TC', sans-serif";
       ctx.fillText(
-        isFinished ? "📸 終點衝線 PHOTO FINISH" : `🔥 終點衝刺特寫 · 餘 ${remDist}m`,
-        w - 198,
-        32
+        isFinished ? "📸 終點影相 PHOTO FINISH" : `🔥 終點衝刺特寫 · 餘 ${remDist}m`,
+        w - boxW - 2,
+        29
       );
       ctx.fillStyle = "#ffffff";
-      ctx.font = "700 17px 'JetBrains Mono', monospace";
-      ctx.fillText(`${mins}:${secs}`, w - 198, 55);
+      ctx.font = "800 16px 'JetBrains Mono', monospace";
+      ctx.fillText(`${mins}:${secs}`, w - boxW - 2, 50);
       ctx.fillStyle = "#94a3b8";
-      ctx.font = "600 10px 'Noto Sans TC', sans-serif";
-      ctx.fillText(`R${this.sim.race_no} ${this.sim.distance}m`, w - 102, 54);
+      ctx.font = "600 9.5px 'Noto Sans TC', sans-serif";
+      ctx.fillText(`R${this.sim.race_no} ${this.sim.distance}m`, w - 76, 49);
       ctx.restore();
     }
 
-    // 2. Photo-Finish Camera Shutter Flash
+    // Photo-Finish Camera Shutter Flash
     if (this._photoFlash > 0.01) {
-      ctx.fillStyle = `rgba(255, 255, 255, ${this._photoFlash * 0.65})`;
+      ctx.fillStyle = `rgba(255, 255, 255, ${this._photoFlash * 0.68})`;
       ctx.fillRect(0, 0, w, h);
     }
 
-    // 3. Finish Podium Banner when race ends
+    // Top-3 Broadcast Podium Banner when finished
     if (isFinished && this.sim.replay_finish.length >= 3) {
       const top3 = this.sim.replay_finish.slice(0, 3);
-      const bw = Math.min(w - 28, 430);
-      const bh = 66;
+      const bw = Math.min(w - 24, 420);
+      const bh = 64;
       const bx = (w - bw) / 2;
-      const by = h - bh - 14;
+      const by = h - bh - 12;
 
       ctx.save();
-      ctx.fillStyle = "rgba(6, 18, 13, 0.92)";
+      ctx.fillStyle = "rgba(6, 18, 13, 0.93)";
       ctx.strokeStyle = "#facc15";
       ctx.lineWidth = 1.6;
       ctx.beginPath();
@@ -1444,20 +2014,20 @@ class TrackRenderer {
       ctx.stroke();
 
       ctx.fillStyle = "#facc15";
-      ctx.font = "800 11px 'Noto Sans TC', sans-serif";
+      ctx.font = "800 10.5px 'Noto Sans TC', sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText("🏆 模擬終點影相賽果 (頭馬 / 亞軍 / 季軍)", w / 2, by + 18);
+      ctx.fillText("🏆 模擬終點影相賽果 (頭馬 / 亞軍 / 季軍)", w / 2, by + 17);
 
       const medals = ["🥇", "🥈", "🥉"];
       const colW = bw / 3;
       top3.forEach((f, idx) => {
         const cx = bx + colW * idx + colW / 2;
         ctx.fillStyle = idx === 0 ? "#fef08a" : "#e2e8f0";
-        ctx.font = "700 12px 'Noto Sans TC', sans-serif";
-        ctx.fillText(`${medals[idx]} ${f.number}號 ${f.name_zh}`, cx, by + 39);
+        ctx.font = "700 11.5px 'Noto Sans TC', sans-serif";
+        ctx.fillText(`${medals[idx]} ${f.number}號 ${f.name_zh}`, cx, by + 37);
         ctx.fillStyle = "#94a3b8";
-        ctx.font = "500 10px 'JetBrains Mono', monospace";
-        ctx.fillText(idx === 0 ? f.finish_time : f.margin, cx, by + 55);
+        ctx.font = "500 9.5px 'JetBrains Mono', monospace";
+        ctx.fillText(idx === 0 ? f.finish_time : f.margin, cx, by + 53);
       });
       ctx.restore();
     }
@@ -1466,244 +2036,28 @@ class TrackRenderer {
   render() {
     const ctx = this.ctx;
     if (!ctx || !this._trackPoints.length) return;
-    const w = this.w;
-    const h = this.h;
     const state = this.getInterpolatedState(this.currentTime);
-    const cam = this._computeCamera(state);
+    const leaderProg = state ? Math.max(...state.horses.map((h) => h.progress)) : 0;
 
-    // 1. Night-race stadium background
-    const bg = ctx.createRadialGradient(w * 0.5, h * 0.5, 40, w * 0.5, h * 0.5, w * 0.72);
-    bg.addColorStop(0, "#0e271e");
-    bg.addColorStop(0.65, "#081410");
-    bg.addColorStop(1, "#040a08");
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, w, h);
+    // Smooth camera cut from 45° Stadium Overview -> Photo-3 HKJC Finish-Line Broadcast Close-Up at final 28%!
+    const showCloseUp = Boolean(this.autoZoom && this.sim && state && leaderProg >= 0.72);
+    const targetBlend = showCloseUp ? Math.min(1, (leaderProg - 0.72) / 0.04) : 0;
+    this._closeUpBlend = this.isPlaying
+      ? this._closeUpBlend + (targetBlend - this._closeUpBlend) * 0.28
+      : targetBlend;
 
-    // Apply cinematic camera transform
-    ctx.save();
-    ctx.translate(w * 0.5, h * 0.5);
-    ctx.scale(cam.zoom, cam.zoom);
-    ctx.translate(-cam.x, -cam.y);
-
-    // Subtle stadium floodlight cones at corners
-    const corners = [
-      [w * 0.12, h * 0.12],
-      [w * 0.88, h * 0.12],
-      [w * 0.12, h * 0.88],
-      [w * 0.88, h * 0.88],
-    ];
-    for (const [lx, ly] of corners) {
-      const lg = ctx.createRadialGradient(lx, ly, 4, lx, ly, 160);
-      lg.addColorStop(0, "rgba(254, 249, 195, 0.10)");
-      lg.addColorStop(1, "rgba(254, 249, 195, 0)");
-      ctx.fillStyle = lg;
-      ctx.fillRect(lx - 160, ly - 160, 320, 320);
+    if (this._closeUpBlend < 0.99) {
+      this._renderOverview45(ctx, state);
     }
 
-    const pts = this._trackPoints;
-    const tw = this._trackWidth;
-
-    // 2. Outer track apron & shadow
-    ctx.save();
-    ctx.beginPath();
-    pts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
-    ctx.closePath();
-    ctx.lineWidth = tw + 22;
-    ctx.strokeStyle = "rgba(0, 0, 0, 0.58)";
-    ctx.stroke();
-
-    // Lush two-tone HKJC turf bands OR Sha Tin All Weather Track (dirt/sand)
-    const isAWT = this.sim && this.sim.surface && this.sim.surface.includes("全天候");
-    ctx.lineWidth = tw + 4;
-    ctx.strokeStyle = isAWT ? "#5c3d22" : "#14532d";
-    ctx.stroke();
-
-    ctx.lineWidth = tw - 2;
-    ctx.strokeStyle = isAWT ? "#8c5f38" : "#15803d";
-    ctx.stroke();
-
-    // Inner mowing/harrowing stripe
-    ctx.lineWidth = tw * 0.48;
-    ctx.strokeStyle = isAWT ? "rgba(214, 165, 110, 0.20)" : "rgba(34, 197, 94, 0.16)";
-    ctx.stroke();
-
-    // Dashed mid-track guide
-    ctx.save();
-    ctx.setLineDash([7, 9]);
-    ctx.lineWidth = 1;
-    ctx.strokeStyle = "rgba(255,255,255,0.16)";
-    ctx.stroke();
-    ctx.restore();
-
-    // Inner & Outer Running Rails
-    const drawRail = (laneVal, color, width) => {
-      ctx.beginPath();
-      for (let i = 0; i <= 180; i++) {
-        const s = this._sampleTrack(i / 180, laneVal);
-        if (i === 0) ctx.moveTo(s.x, s.y);
-        else ctx.lineTo(s.x, s.y);
-      }
-      ctx.closePath();
-      ctx.lineWidth = width;
-      ctx.strokeStyle = color;
-      ctx.stroke();
-    };
-    drawRail(0.0, "#f1f5f9", 2.4);
-    drawRail(1.0, "rgba(226,232,240,0.48)", 1.5);
-    ctx.restore();
-
-    // 3. Distance Poles & Grandstand accent near Finish Line
-    const dist = this.sim ? this.sim.distance : 1200;
-    const poles = [200, 400, 800, 1200].filter((d) => d < dist);
-    for (const rem of poles) {
-      const prog = (dist - rem) / dist;
-      const u = this._progressToLoopU(prog);
-      const pIn = this._sampleTrack(u, 0.0);
-      const pOut = this._sampleTrack(u, 1.0);
+    if (this._closeUpBlend > 0.02) {
       ctx.save();
-      ctx.beginPath();
-      ctx.moveTo(pIn.x, pIn.y);
-      ctx.lineTo(pOut.x, pOut.y);
-      ctx.strokeStyle =
-        rem <= 400 ? "rgba(250, 204, 21, 0.55)" : "rgba(255, 255, 255, 0.22)";
-      ctx.lineWidth = rem === 400 ? 1.8 : 1;
-      ctx.setLineDash([4, 4]);
-      ctx.stroke();
-
-      const lbl = this._sampleTrack(u, 1.32);
-      ctx.fillStyle = rem <= 400 ? "#facc15" : "rgba(203, 213, 225, 0.65)";
-      ctx.font = "700 9.5px 'Inter', sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(`${rem}m`, lbl.x, lbl.y);
+      ctx.globalAlpha = easeInOutCubic(Math.min(1, this._closeUpBlend));
+      this._renderFinishCloseUp(ctx, state);
       ctx.restore();
     }
 
-    // Starting Gate
-    const startU = this._progressToLoopU(0);
-    const sIn = this._sampleTrack(startU, -0.04);
-    const sOut = this._sampleTrack(startU, 1.04);
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(sIn.x, sIn.y);
-    ctx.lineTo(sOut.x, sOut.y);
-    ctx.strokeStyle = "#38bdf8";
-    ctx.lineWidth = 3.2;
-    ctx.stroke();
-    const sLbl = this._sampleTrack(startU, 1.38);
-    ctx.fillStyle = "#38bdf8";
-    ctx.font = "700 10px 'Noto Sans TC', sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText("起步閘廂", sLbl.x, sLbl.y);
-    ctx.restore();
-
-    // Checkered Finish Line & Red/Gold Winning Post
-    const fIn = this._sampleTrack(0, -0.06);
-    const fOut = this._sampleTrack(0, 1.06);
-    ctx.save();
-    // Draw checkered squares across track width
-    const segs = 10;
-    for (let i = 0; i < segs; i++) {
-      const a0 = i / segs;
-      const a1 = (i + 1) / segs;
-      ctx.beginPath();
-      ctx.moveTo(fIn.x + (fOut.x - fIn.x) * a0, fIn.y + (fOut.y - fIn.y) * a0);
-      ctx.lineTo(fIn.x + (fOut.x - fIn.x) * a1, fIn.y + (fOut.y - fIn.y) * a1);
-      ctx.strokeStyle = i % 2 === 0 ? "#ffffff" : "#ef4444";
-      ctx.lineWidth = 4.2;
-      ctx.stroke();
-    }
-    // Winning Post Marker
-    ctx.beginPath();
-    ctx.arc(fIn.x - fIn.nx * 7, fIn.y - fIn.ny * 7, 5, 0, Math.PI * 2);
-    ctx.fillStyle = "#ef4444";
-    ctx.fill();
-    ctx.strokeStyle = "#facc15";
-    ctx.lineWidth = 1.8;
-    ctx.stroke();
-
-    const fLbl = this._sampleTrack(0, 1.38);
-    ctx.fillStyle = "#facc15";
-    ctx.font = "800 10.5px 'Noto Sans TC', sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText("🏁 終點 FINISH", fLbl.x, fLbl.y);
-    ctx.restore();
-
-    // 4. Infield Stadium HUD (shown clearly when not zoomed in)
-    if (cam.zoom < 1.35) {
-      const cx = w * 0.5;
-      const cy = h * 0.5;
-      ctx.save();
-      ctx.globalAlpha = Math.max(0, 1 - (cam.zoom - 1.0) * 3);
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      if (this.sim) {
-        ctx.fillStyle = "rgba(250, 204, 21, 0.92)";
-        ctx.font = "700 13px 'Noto Sans TC', sans-serif";
-        ctx.fillText(
-          `${this.sim.venue} · 第 ${this.sim.race_no} 場 ${this.sim.race_name_zh}`,
-          cx,
-          cy - 34
-        );
-        ctx.fillStyle = "rgba(148, 163, 184, 0.85)";
-        ctx.font = "500 11px 'Noto Sans TC', sans-serif";
-        const surfTxt = this.sim.surface && this.sim.surface.includes("全天候") ? "泥地" : "草地";
-        ctx.fillText(
-          `${this.sim.race_class} · ${this.sim.distance}米(${surfTxt}) · ${this.sim.going} · 步速：${this.sim.pace_forecast}`,
-          cx,
-          cy - 15
-        );
-
-        const tVal = state ? state.t : 0;
-        const mins = Math.floor(tVal / 60);
-        const secs = (tVal % 60).toFixed(2).padStart(5, "0");
-        ctx.fillStyle = "#f8fafc";
-        ctx.font = "700 26px 'JetBrains Mono', Consolas, monospace";
-        ctx.fillText(`${mins}:${secs}`, cx, cy + 14);
-
-        const remDist = state
-          ? Math.max(0, Math.round(this.sim.distance - state.leader_dist))
-          : this.sim.distance;
-        ctx.fillStyle = remDist === 0 ? "#fbbf24" : "#34d399";
-        ctx.font = "600 12px 'Noto Sans TC', sans-serif";
-        ctx.fillText(
-          remDist === 0 ? "🏁 衝線完成！" : `距離終點 ${remDist} 米`,
-          cx,
-          cy + 38
-        );
-      }
-      ctx.restore();
-    }
-
-    // 5. Render Turf Kick Particles
-    for (const p of this._particles) {
-      ctx.save();
-      ctx.globalAlpha = Math.max(0, p.life / p.maxLife) * 0.75;
-      ctx.fillStyle = p.color;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-
-    // 6. Render Animated Galloping Horses (back-to-front so leaders draw on top)
-    if (state) {
-      const drawOrder = [...state.horses].sort((a, b) => a.progress - b.progress);
-      for (const fh of drawOrder) {
-        const meta = this.horseMeta.get(fh.number);
-        const u = this._progressToLoopU(fh.progress);
-        const pos = this._sampleTrack(u, fh.lane);
-        if (this.isPlaying && fh.progress > 0.01 && fh.progress < 1.02) {
-          this._spawnTurfKick(pos, fh.progress > 0.72);
-        }
-        this._drawGallopingHorse(ctx, fh, pos, meta, cam.zoom);
-      }
-    }
-
-    ctx.restore(); // End camera transform
-
-    // 7. Screen-space Broadcast Overlays (PiP Radar, Sprint Telemetry, Photo Flash, Top-3 Podium)
-    this._drawBroadcastOverlays(ctx, state, cam);
+    this._drawBroadcastOverlays(ctx, state, this._closeUpBlend > 0.5);
   }
 }
 
@@ -3489,6 +3843,7 @@ function simulateRaceClient(race, { numSimulations = 800, bankrollPerRace = 200,
       trainer: h.trainer,
       weight: h.weight,
       rating: h.rating,
+      gear: h.gear || "",
       running_style: h.running_style,
       silk_primary: h.silk_primary,
       silk_secondary: h.silk_secondary,
