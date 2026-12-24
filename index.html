@@ -428,6 +428,381 @@ body {
 @keyframes spin { to { transform: rotate(360deg); } }
 .loading-text { color: #fef08a; font-size: 0.9rem; font-weight: 700; text-align: center; padding: 0 20px; }
 
+/* Betting Expert Persona (神哥) */
+.expert-hero-card {
+  background: linear-gradient(155deg, #0b2d22 0%, #0b1b15 58%, #101f19 100%);
+  border: 1.5px solid var(--border-gold);
+  border-radius: 16px;
+  padding: 13px;
+  margin-bottom: 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+.expert-hero-card.is-urgent {
+  border-color: #f87171;
+  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.25), 0 8px 26px rgba(220, 38, 38, 0.22);
+}
+.exp-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 11px;
+}
+.exp-avatar-wrap {
+  width: 68px;
+  height: 68px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  position: relative;
+}
+.exp-avatar-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.4));
+}
+.expert-hero-card.is-urgent .exp-avatar-wrap {
+  animation: expPulse 1.5s ease-in-out infinite;
+}
+@keyframes expPulse {
+  0%, 100% { transform: scale(1); filter: drop-shadow(0 0 0 rgba(239, 68, 68, 0)); }
+  50% { transform: scale(1.04); filter: drop-shadow(0 0 10px rgba(248, 113, 113, 0.65)); }
+}
+.exp-id { flex: 1; min-width: 0; }
+.exp-name-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.exp-name {
+  font-size: 1rem;
+  font-weight: 900;
+  color: #fef08a;
+}
+.exp-mood-badge {
+  font-size: 0.68rem;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+.exp-badge-steady { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.4); }
+.exp-badge-confident { background: rgba(250, 204, 21, 0.2); color: #fef08a; border: 1px solid rgba(250, 204, 21, 0.45); }
+.exp-badge-cautious { background: rgba(148, 163, 184, 0.2); color: #e2e8f0; border: 1px solid rgba(148, 163, 184, 0.4); }
+.exp-badge-hot { background: rgba(249, 115, 22, 0.25); color: #fed7aa; border: 1px solid rgba(249, 115, 22, 0.5); }
+.exp-badge-soon { background: rgba(245, 158, 11, 0.26); color: #fde68a; border: 1px solid rgba(245, 158, 11, 0.55); }
+.exp-badge-urgent { background: rgba(239, 68, 68, 0.28); color: #fecaca; border: 1px solid rgba(248, 113, 113, 0.65); }
+
+.exp-clock-line {
+  font-size: 0.74rem;
+  color: #cbd5e1;
+  margin-bottom: 6px;
+  line-height: 1.35;
+}
+.exp-clock-line strong { color: #facc15; }
+.exp-clock-line.urgent strong { color: #fca5a5; }
+.exp-mini-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.exp-chip-btn {
+  border: 1px solid rgba(250, 204, 21, 0.35);
+  background: rgba(250, 204, 21, 0.1);
+  color: #fef08a;
+  font-size: 0.7rem;
+  font-weight: 800;
+  padding: 4px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.exp-chip-btn.speaking {
+  background: rgba(239, 68, 68, 0.25);
+  border-color: #f87171;
+  color: #fecaca;
+}
+
+/* Speech Bubble */
+.expert-bubble {
+  position: relative;
+  background: rgba(5, 14, 10, 0.68);
+  border: 1px solid rgba(52, 211, 153, 0.28);
+  border-radius: 13px;
+  padding: 11px 13px;
+  margin-bottom: 10px;
+}
+.expert-bubble::before {
+  content: "";
+  position: absolute;
+  top: -7px;
+  left: 26px;
+  width: 12px;
+  height: 12px;
+  background: #07140f;
+  border-left: 1px solid rgba(52, 211, 153, 0.28);
+  border-top: 1px solid rgba(52, 211, 153, 0.28);
+  transform: rotate(45deg);
+}
+.exp-headline {
+  font-size: 0.88rem;
+  font-weight: 900;
+  color: #fef08a;
+  margin-bottom: 7px;
+  line-height: 1.35;
+}
+.exp-speech-body {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 0.81rem;
+  color: #e2f7ee;
+  line-height: 1.56;
+}
+.exp-speech-body p { margin: 0; }
+
+/* Interactive Q&A Chips */
+.exp-ask-wrap { margin-top: 8px; }
+.exp-ask-label {
+  font-size: 0.72rem;
+  color: var(--muted);
+  margin-bottom: 6px;
+  font-weight: 700;
+}
+.exp-ask-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ask-chip {
+  border: 1px solid rgba(52, 211, 153, 0.3);
+  background: rgba(16, 185, 129, 0.11);
+  color: #a7f3d0;
+  font-size: 0.73rem;
+  font-weight: 700;
+  padding: 6px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: transform 0.12s, border-color 0.15s, background 0.15s;
+}
+.ask-chip:active { transform: scale(0.96); }
+.ask-chip:hover, .ask-chip.active {
+  background: rgba(250, 204, 21, 0.18);
+  border-color: var(--gold);
+  color: #fef08a;
+}
+
+/* Expert Chat Log */
+.exp-chat-log {
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px dashed rgba(52, 211, 153, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.chat-turn { display: flex; flex-direction: column; gap: 5px; }
+.chat-user {
+  align-self: flex-end;
+  background: rgba(250, 204, 21, 0.18);
+  border: 1px solid rgba(250, 204, 21, 0.35);
+  color: #fef9c3;
+  font-size: 0.76rem;
+  font-weight: 700;
+  padding: 6px 10px;
+  border-radius: 12px 12px 2px 12px;
+  max-width: 86%;
+}
+.chat-expert {
+  align-self: flex-start;
+  background: rgba(15, 36, 28, 0.92);
+  border: 1px solid rgba(52, 211, 153, 0.32);
+  color: #e2f7ee;
+  font-size: 0.79rem;
+  line-height: 1.55;
+  padding: 8px 11px;
+  border-radius: 12px 12px 12px 2px;
+  white-space: pre-line;
+  max-width: 96%;
+}
+.chat-expert-tag {
+  display: block;
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: #facc15;
+  margin-bottom: 3px;
+}
+.chat-clear-row {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* Pre-Race Reminder Card */
+.reminder-card {
+  background: linear-gradient(155deg, #10251d, var(--card));
+  border: 1px solid rgba(250, 204, 21, 0.28);
+}
+.rem-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 9px;
+}
+.rem-head strong { font-size: 0.88rem; color: #fef08a; }
+.rem-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.rem-controls > * { flex: 1; min-width: 118px; }
+
+/* Ticket Role Badges & Placed Check */
+.t-badges-left { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.exp-role-pill {
+  font-size: 0.66rem;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(250, 204, 21, 0.15);
+  color: #fde047;
+  border: 1px solid rgba(250, 204, 21, 0.3);
+}
+.exp-role-pill.role-ins { background: rgba(56, 189, 248, 0.16); color: #bae6fd; border-color: rgba(56, 189, 248, 0.35); }
+.exp-role-pill.role-fun { background: rgba(168, 85, 247, 0.2); color: #e9d5ff; border-color: rgba(168, 85, 247, 0.38); }
+.t-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+.place-check-btn {
+  border: 1px solid rgba(52, 211, 153, 0.32);
+  background: rgba(255, 255, 255, 0.04);
+  color: #cbd5e1;
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 4px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.place-check-btn.placed {
+  background: rgba(16, 185, 129, 0.24);
+  border-color: #34d399;
+  color: #6ee7b7;
+}
+.ticket-card.is-placed {
+  border-color: rgba(52, 211, 153, 0.52);
+  background: linear-gradient(150deg, rgba(6, 78, 59, 0.28), var(--card));
+}
+
+/* Nav Badge */
+.nav-ico-wrap { position: relative; display: inline-flex; align-items: center; justify-content: center; }
+.nav-badge {
+  position: absolute;
+  top: -4px;
+  right: -12px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 0.6rem;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid #06120e;
+  animation: expPulse 1.4s ease-in-out infinite;
+}
+
+/* Floating Cross-Tab Pre-Race Alert Toast */
+.expert-alert-toast {
+  position: fixed;
+  left: 10px;
+  right: 10px;
+  bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+  z-index: 60;
+  max-width: 780px;
+  margin: 0 auto;
+  background: linear-gradient(155deg, rgba(24, 15, 10, 0.97), rgba(10, 26, 20, 0.98));
+  border: 1.8px solid #facc15;
+  border-radius: 15px;
+  padding: 11px 12px;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.62), 0 0 0 2px rgba(250, 204, 21, 0.18);
+  backdrop-filter: blur(12px);
+  animation: toastSlideUp 0.28s ease-out;
+}
+.expert-alert-toast.is-urgent {
+  border-color: #f87171;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.68), 0 0 0 2px rgba(239, 68, 68, 0.3);
+}
+@keyframes toastSlideUp {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.eat-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 9px;
+}
+.eat-avatar { width: 46px; height: 46px; flex-shrink: 0; }
+.eat-content { flex: 1; min-width: 0; }
+.eat-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 3px;
+}
+.eat-head strong { font-size: 0.86rem; color: #fef08a; }
+.eat-cd {
+  font-size: 0.72rem;
+  font-weight: 900;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(239, 68, 68, 0.26);
+  color: #fecaca;
+  border: 1px solid rgba(248, 113, 113, 0.55);
+}
+.eat-msg {
+  font-size: 0.77rem;
+  color: #e2f7ee;
+  line-height: 1.42;
+}
+.eat-close {
+  border: none;
+  background: rgba(255, 255, 255, 0.08);
+  color: #cbd5e1;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  font-size: 0.75rem;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.eat-actions {
+  display: grid;
+  grid-template-columns: 1.2fr 1.1fr 0.9fr;
+  gap: 6px;
+}
+.eat-actions .btn { padding: 7px 6px; font-size: 0.74rem; }
+
+/* Race Strip Post-Time & Urgent Indicator */
+.r-pill .r-time {
+  display: block;
+  font-size: 0.62rem;
+  color: #94a3b8;
+  margin-top: 1px;
+}
+.r-pill.active .r-time { color: #fde68a; }
+.r-pill.is-soon { border-color: rgba(250, 204, 21, 0.65); }
+.r-pill.is-urgent { border-color: #f87171; background: rgba(127, 29, 29, 0.32); }
+
 </style>
 </head>
 <body>
@@ -505,8 +880,67 @@ body {
       </div>
     </section>
 
-    <!-- TAB 2: 投注建議 -->
+    <!-- TAB 2: 投注專家「神哥」 -->
     <section id="tabBet" class="tab-panel">
+      <!-- Expert Hero Persona & Speech Bubble -->
+      <div id="expertHeroCard" class="expert-hero-card">
+        <div class="exp-top">
+          <div id="expertAvatar" class="exp-avatar-wrap"></div>
+          <div class="exp-id">
+            <div class="exp-name-row">
+              <strong id="expertTitle" class="exp-name">神哥 · 資深馬評專家</strong>
+              <span id="expertMoodBadge" class="exp-mood-badge exp-badge-steady">🟢 駐場分析中</span>
+            </div>
+            <div id="expertClockLine" class="exp-clock-line">🕒 正在讀取開跑時間...</div>
+            <div class="exp-mini-actions">
+              <button id="expertVoiceBtn" class="exp-chip-btn">🔊 聽神哥講</button>
+              <button id="expertFetchOddsBtn" class="exp-chip-btn">🔄 幫我睇飛數</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="expert-bubble">
+          <div id="expertHeadline" class="exp-headline">神哥幫緊你睇排位表...</div>
+          <div id="expertSpeechBody" class="exp-speech-body"></div>
+          <p id="raceSummary" class="hidden"></p>
+        </div>
+
+        <div class="exp-ask-wrap">
+          <div class="exp-ask-label">💬 有咩想問神哥？（撳一下即刻答你）</div>
+          <div id="expertAskChips" class="exp-ask-chips">
+            <button class="ask-chip" data-topic="how_to_bet">🎯 今場點買最穩？</button>
+            <button class="ask-chip" data-topic="dark_horse">🐎 邊隻冷門值搏？</button>
+            <button class="ask-chip" data-topic="pace_draw">📊 步速檔位點睇？</button>
+            <button class="ask-chip" data-topic="odds_money">🔥 有冇大戶落飛？</button>
+            <button class="ask-chip" data-topic="traps">⚠️ 今場有咩伏位？</button>
+          </div>
+        </div>
+
+        <div id="expertChatLog" class="exp-chat-log hidden"></div>
+      </div>
+
+      <!-- Pre-Race Reminder Controls -->
+      <div class="panel-card reminder-card">
+        <div class="rem-head">
+          <div>
+            <strong>🔔 臨開賽自動提醒</strong>
+            <div id="reminderStatusTxt" class="muted-xs">開跑前 10 分鐘同最後 3 分鐘，神哥會主動提你落飛</div>
+          </div>
+          <button id="demoAlertBtn" class="odds-mini-btn">⏱️ 試睇臨場提醒</button>
+        </div>
+        <div class="rem-controls">
+          <select id="reminderLeadSel" class="speed-sel" aria-label="開賽前提醒時間">
+            <option value="15">⏰ 開跑前 15 分鐘</option>
+            <option value="10" selected>⏰ 開跑前 10 分鐘</option>
+            <option value="5">⏰ 開跑前 5 分鐘</option>
+            <option value="0">🔕 關閉自動提醒</option>
+          </select>
+          <button id="reminderSoundBtn" class="btn btn-ghost">🔔 提示音：開</button>
+          <button id="notifyPermBtn" class="btn btn-gold-outline hidden">📲 開啟通知</button>
+        </div>
+      </div>
+
+      <!-- Budget & Strategy Controls -->
       <div class="panel-card budget-card">
         <div class="budget-row">
           <label class="budget-input-wrap">
@@ -520,12 +954,15 @@ body {
           </div>
         </div>
         <div class="race-stake-bar">
-          <span>本場建議總注碼</span>
+          <div>
+            <span>神哥建議本場注碼</span>
+            <div id="placedSummary" class="muted-xs">點選下方「已落飛」可紀錄已買注碼</div>
+          </div>
           <strong id="raceStakeTotal" class="gold-val">HK$0</strong>
         </div>
         <div class="mode-box">
           <div class="mode-head">
-            <span class="muted-xs">本場下注格局</span>
+            <span class="muted-xs">神哥陣式格局</span>
             <span id="betModeBadge" class="mode-pill mode-hybrid">⚖️ 折衷雙膽</span>
           </div>
           <div class="mode-group">
@@ -535,13 +972,16 @@ body {
             <button class="mode-btn" data-mode="box">⚔️ 冇膽互串</button>
           </div>
         </div>
-        <p id="raceSummary" class="summary-txt"></p>
         <div class="bet-actions">
           <button id="goParlayBtn" class="btn btn-gold-outline">🔥 睇過關推薦</button>
           <button id="exportPdfBetBtn" class="btn btn-emerald">📄 導出投注 PDF</button>
         </div>
       </div>
 
+      <div class="section-subhead" style="margin-top:4px;">
+        <h3>🎫 神哥本場實戰飛單</h3>
+        <span id="ticketsCountHint" class="muted-xs"></span>
+      </div>
       <div id="ticketsList" class="tickets-list"></div>
     </section>
 
@@ -608,6 +1048,26 @@ body {
     </section>
   </main>
 
+  <!-- Floating Pre-Race Expert Callout Toast (cross-tab) -->
+  <div id="expertAlertToast" class="expert-alert-toast hidden" role="alert">
+    <div class="eat-top">
+      <div id="eatAvatar" class="eat-avatar"></div>
+      <div class="eat-content">
+        <div class="eat-head">
+          <strong id="eatTitle">🚨 神哥臨場提水</strong>
+          <span id="eatCountdown" class="eat-cd mono">04:59</span>
+        </div>
+        <p id="eatMsg" class="eat-msg"></p>
+      </div>
+      <button id="eatCloseBtn" class="eat-close" aria-label="關閉提醒">✕</button>
+    </div>
+    <div class="eat-actions">
+      <button id="eatGoBtn" class="btn btn-emerald">🎩 睇神哥飛單</button>
+      <button id="eatOddsBtn" class="btn btn-gold-outline">🔄 抓即時賠率</button>
+      <button id="eatVoiceBtn" class="btn btn-ghost">🔊 聽神哥講</button>
+    </div>
+  </div>
+
   <!-- Native-App Style Fixed Bottom Navigation -->
   <nav class="bottom-nav">
     <button class="nav-item active" data-tab="tabSim">
@@ -615,8 +1075,11 @@ body {
       <span>跑道模擬</span>
     </button>
     <button class="nav-item" data-tab="tabBet">
-      <span class="nav-ico">💰</span>
-      <span>投注建議</span>
+      <span class="nav-ico-wrap">
+        <span class="nav-ico">🎩</span>
+        <span id="navExpertBadge" class="nav-badge hidden">!</span>
+      </span>
+      <span>專家神哥</span>
     </button>
     <button class="nav-item" data-tab="tabData">
       <span class="nav-ico">📊</span>
@@ -5482,6 +5945,731 @@ async function exportBettingPlanPdf({ meeting, simulations, parlays, bankroll, r
   return { fileName, pageCount: pages.length, sizeBytes: blob.size };
 }
 
+/**
+ * 神哥 — HKJC 人性化投注專家人物模組 (v3.1)
+ * Features:
+ * - Expressive SVG Character Portrait (動態表情：駐場睇飛 / 穩膽信心 / 混戰謹慎 / 落飛驚喜 / 臨開賽急Call)
+ * - Smart HK Post-Time Parser & Real-Time Pre-Race Reminder Scheduler (支援 HKJC PDF 12小時制及 24小時制)
+ * - Humanized Hong Kong Cantonese Commentary (結合步速、檔位、騎練、配備、值搏率、即時落飛／暗飛、風險偏好)
+ * - Interactive Q&A Dialogue Engine ("問神哥" 即時追問：點買最穩 / 冷門黑馬 / 步速檔位 / 大戶落飛 / 伏位避雷)
+ * - Gentle Web Audio Bell Chime + Optional Cantonese TTS Voice (zh-HK)
+ */
+
+const HK_OFFSET_MS = 8 * 60 * 60 * 1000;
+
+/**
+ * Parse HKJC post_time strings like "18:40", "19.10", "1.00 P.M.", "12.30 P.M.", "下午7時15分"
+ * into { hour, minute, label, estimated }.
+ */
+function parseRacePostTime(race, meeting, raceIdx = 0) {
+  const raw = String(race?.post_time || "").trim();
+  let hour = null;
+  let minute = null;
+  let estimated = false;
+
+  // Format 1: 24h "18:40" or "18.40"
+  const m24 = raw.match(/^(\d{1,2})[:.](\d{2})$/);
+  if (m24) {
+    hour = Number(m24[1]);
+    minute = Number(m24[2]);
+  }
+
+  // Format 2: "1.00 P.M." / "12:30 PM" / "11.45 A.M."
+  if (hour === null) {
+    const m12 = raw.match(/(\d{1,2})[:.](\d{2})\s*([AP])\.?M\.?/i);
+    if (m12) {
+      let h = Number(m12[1]);
+      const min = Number(m12[2]);
+      const ap = m12[3].toUpperCase();
+      if (ap === "P" && h < 12) h += 12;
+      if (ap === "A" && h === 12) h = 0;
+      hour = h;
+      minute = min;
+    }
+  }
+
+  // Format 3: Chinese "下午1時00分" / "晚上7時15分"
+  if (hour === null) {
+    const mZh = raw.match(/(上午|下午|晚上)?\s*(\d{1,2})[時點](\d{1,2})/);
+    if (mZh) {
+      let h = Number(mZh[2]);
+      const min = Number(mZh[3]);
+      if ((mZh[1] === "下午" || mZh[1] === "晚上") && h < 12) h += 12;
+      hour = h;
+      minute = min;
+    }
+  }
+
+  // Fallback estimate if PDF lacked post_time
+  if (hour === null || minute === null || hour > 23 || minute > 59) {
+    estimated = true;
+    const isNight =
+      (meeting?.meeting_title || "").includes("夜") ||
+      meeting?.venue === "跑馬地";
+    const startTotal = isNight ? 18 * 60 + 40 : 13 * 60;
+    const step = isNight ? 30 : 30;
+    const totalMin = startTotal + Math.max(0, (race?.race_no || raceIdx + 1) - 1) * step;
+    hour = Math.floor(totalMin / 60) % 24;
+    minute = totalMin % 60;
+  }
+
+  const label = `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+  return { hour, minute, label, estimated };
+}
+
+/**
+ * Get current HK date string ("YYYY-MM-DD") and timestamp helper.
+ */
+function getHkNowInfo(nowMs = Date.now()) {
+  const hkDate = new Date(nowMs + HK_OFFSET_MS);
+  const y = hkDate.getUTCFullYear();
+  const m = String(hkDate.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(hkDate.getUTCDate()).padStart(2, "0");
+  const hh = hkDate.getUTCHours();
+  const mm = hkDate.getUTCMinutes();
+  const ss = hkDate.getUTCSeconds();
+  return {
+    dateStr: `${y}-${m}-${d}`,
+    hour: hh,
+    minute: mm,
+    second: ss,
+    nowMs,
+  };
+}
+
+/**
+ * Convert a HK local date + hour/minute into UTC epoch ms.
+ */
+function hkLocalToEpochMs(dateStr, hour, minute) {
+  const m = String(dateStr || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return null;
+  const utcMs = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), hour, minute, 0, 0);
+  return utcMs - HK_OFFSET_MS;
+}
+
+/**
+ * Format seconds remaining as "MM:SS" or "X小時YY分".
+ */
+function formatCountdown(sec) {
+  const s = Math.max(0, Math.floor(sec));
+  const hrs = Math.floor(s / 3600);
+  const mins = Math.floor((s % 3600) / 60);
+  const rem = s % 60;
+  if (hrs > 0) {
+    return `${hrs}小時${String(mins).padStart(2, "0")}分`;
+  }
+  return `${String(mins).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
+}
+
+/**
+ * Compute live schedule & countdown status for all races in the meeting.
+ * Supports optional demoCountdownOverride { raceNo, targetMs } for instant live preview!
+ */
+function computeRaceSchedule(meeting, { nowMs = Date.now(), demoOverride = null } = {}) {
+  const hkNow = getHkNowInfo(nowMs);
+  const races = meeting?.races || [];
+  const meetingDate = meeting?.date || hkNow.dateStr;
+  const isRaceDay = meetingDate === hkNow.dateStr;
+
+  const items = races.map((r, idx) => {
+    const pt = parseRacePostTime(r, meeting, idx);
+    let targetMs = hkLocalToEpochMs(meetingDate, pt.hour, pt.minute);
+    let isDemo = false;
+
+    if (demoOverride && demoOverride.raceNo === r.race_no && demoOverride.targetMs) {
+      targetMs = demoOverride.targetMs;
+      isDemo = true;
+    }
+
+    const diffSec = targetMs !== null ? Math.round((targetMs - nowMs) / 1000) : null;
+    let phase = "scheduled"; // scheduled | soon | urgent | post | finished | non_raceday
+    if (isDemo || isRaceDay) {
+      if (diffSec === null) phase = "scheduled";
+      else if (diffSec <= -180) phase = "finished";
+      else if (diffSec <= 0) phase = "post";
+      else if (diffSec <= 180) phase = "urgent";
+      else if (diffSec <= 900) phase = "soon";
+      else phase = "scheduled";
+    } else {
+      phase = "non_raceday";
+    }
+
+    return {
+      race_no: r.race_no,
+      race_name_zh: r.race_name_zh,
+      postLabel: pt.label,
+      estimated: pt.estimated,
+      targetMs,
+      diffSec,
+      phase,
+      isDemo,
+    };
+  });
+
+  // Pick the most relevant upcoming race (prioritizing demo override, then soonest future race)
+  const demoItem = items.find((x) => x.isDemo && x.diffSec > -120);
+  const nextUpcoming =
+    demoItem ||
+    items.find((x) => (x.phase === "urgent" || x.phase === "soon" || x.phase === "post") && x.diffSec > -90) ||
+    items.find((x) => isRaceDay && x.diffSec !== null && x.diffSec > 0) ||
+    null;
+
+  return {
+    hkNow,
+    isRaceDay,
+    meetingDate,
+    items,
+    byRace: Object.fromEntries(items.map((x) => [x.race_no, x])),
+    nextUpcoming,
+  };
+}
+
+/**
+ * Determine 神哥's current emotional mood based on race timing, betting pattern, and odds steam.
+ */
+function resolveExpertMood(sim, trend, scheduleItem) {
+  if (scheduleItem && (scheduleItem.phase === "urgent" || scheduleItem.phase === "post")) {
+    return {
+      mood: "urgent",
+      badge: "🚨 臨開閘急Call",
+      badgeClass: "exp-badge-urgent",
+      title: "神哥 · 臨場督飛中",
+    };
+  }
+  if (scheduleItem && scheduleItem.phase === "soon") {
+    return {
+      mood: "alert",
+      badge: "⏰ 臨場睇盤",
+      badgeClass: "exp-badge-soon",
+      title: "神哥 · 準備落飛",
+    };
+  }
+  const hasHotSteam = (trend?.alerts || []).some((a) => a.signal_type === "hot");
+  if (hasHotSteam) {
+    return {
+      mood: "excited",
+      badge: "🔥 捉到大戶飛",
+      badgeClass: "exp-badge-hot",
+      title: "神哥 · 實戰睇飛",
+    };
+  }
+  if (sim?.bet_mode === "banker") {
+    return {
+      mood: "confident",
+      badge: "💪 有心水穩膽",
+      badgeClass: "exp-badge-confident",
+      title: "神哥 · 重心拆局",
+    };
+  }
+  if (sim?.bet_mode === "box") {
+    return {
+      mood: "cautious",
+      badge: "🤔 混戰小心部署",
+      badgeClass: "exp-badge-cautious",
+      title: "神哥 · 混戰教路",
+    };
+  }
+  return {
+    mood: "steady",
+    badge: "🟢 駐場分析中",
+    badgeClass: "exp-badge-steady",
+    title: "神哥 · 資深馬評專家",
+  };
+}
+
+/**
+ * Render an expressive, custom SVG character portrait for 「神哥」 (veteran HK racing pundit).
+ * Changes facial expression, glasses glint, tie glow, and badge prop by mood!
+ */
+function renderExpertAvatarSvg(mood = "steady") {
+  const bgMap = {
+    urgent: ["#7f1d1d", "#dc2626"],
+    alert: ["#78350f", "#d97706"],
+    excited: ["#7c2d12", "#ea580c"],
+    confident: ["#064e3b", "#059669"],
+    cautious: ["#1e293b", "#475569"],
+    steady: ["#064e3b", "#0f766e"],
+  };
+  const [bg1, bg2] = bgMap[mood] || bgMap.steady;
+
+  // Dynamic eyebrows & mouth
+  let browL = "M30 37 Q35 35 40 37";
+  let browR = "M48 37 Q53 35 58 37";
+  let mouth = "M38 56 Q44 61 50 56";
+  let propSvg = "";
+
+  if (mood === "urgent" || mood === "alert") {
+    browL = "M30 35 Q35 32 40 36";
+    browR = "M48 36 Q53 32 58 35";
+    mouth = "M39 57 Q44 54 49 57 Q44 62 39 57 Z"; // speaking urgently
+    propSvg = `
+      <g transform="translate(62, 12)">
+        <circle cx="8" cy="8" r="8" fill="#ef4444" stroke="#fef08a" stroke-width="1.5"/>
+        <path d="M8 4 L8 9 L11 11" stroke="#fff" stroke-width="1.8" stroke-linecap="round" fill="none"/>
+      </g>`;
+  } else if (mood === "excited") {
+    browL = "M30 35 Q35 32 40 35";
+    browR = "M48 35 Q53 32 58 35";
+    mouth = "M36 55 Q44 63 52 55";
+    propSvg = `<text x="64" y="24" font-size="14">🔥</text>`;
+  } else if (mood === "confident") {
+    browL = "M30 36 Q35 34 40 36";
+    browR = "M48 35 Q53 32 58 35";
+    mouth = "M37 55 Q44 62 52 54";
+    propSvg = `<text x="63" y="24" font-size="13">✨</text>`;
+  } else if (mood === "cautious") {
+    browL = "M30 37 Q35 35 40 37";
+    browR = "M48 35 Q53 37 58 35";
+    mouth = "M39 57 Q44 56 49 58";
+    propSvg = `<text x="64" y="24" font-size="13">🧐</text>`;
+  }
+
+  return `
+  <svg viewBox="0 0 88 88" class="exp-avatar-svg" aria-label="投注專家神哥">
+    <defs>
+      <linearGradient id="expBg_${mood}" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="${bg1}"/>
+        <stop offset="100%" stop-color="${bg2}"/>
+      </linearGradient>
+      <linearGradient id="expSuit" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#1e293b"/>
+        <stop offset="100%" stop-color="#0f172a"/>
+      </linearGradient>
+    </defs>
+    <!-- Circular Backdrop -->
+    <circle cx="44" cy="44" r="42" fill="url(#expBg_${mood})" stroke="#facc15" stroke-width="2.4"/>
+    <!-- Smart Blazer Shoulders -->
+    <path d="M14 82 C16 66 28 62 44 62 C60 62 72 66 74 82 Z" fill="url(#expSuit)"/>
+    <!-- White Shirt Collar & Gold HKJC Tie -->
+    <polygon points="36,63 44,75 52,63" fill="#f8fafc"/>
+    <polygon points="42,67 46,67 47,80 44,83 41,80" fill="#eab308"/>
+    <polygon points="41.5,64 46.5,64 45.5,68 42.5,68" fill="#ca8a04"/>
+    <!-- Pocket Square -->
+    <polygon points="55,73 62,71 61,76" fill="#10b981"/>
+    <!-- Neck -->
+    <rect x="38.5" y="55" width="11" height="10" rx="4" fill="#f2c49b"/>
+    <!-- Ears -->
+    <ellipse cx="24" cy="45" rx="3.4" ry="4.6" fill="#ebb58a"/>
+    <ellipse cx="64" cy="45" rx="3.4" ry="4.6" fill="#ebb58a"/>
+    <!-- Headset Mic (Broadcast Pundit Style!) -->
+    <path d="M23 44 C20 30 30 18 44 18 C58 18 68 30 65 44" fill="none" stroke="#94a3b8" stroke-width="2.2"/>
+    <rect x="20.5" y="40" width="4.5" height="9" rx="2" fill="#334155" stroke="#facc15" stroke-width="0.9"/>
+    <path d="M22.5 49 Q24 58 35 58" fill="none" stroke="#475569" stroke-width="1.6" stroke-linecap="round"/>
+    <circle cx="35.5" cy="58" r="2.2" fill="#0f172a" stroke="#facc15" stroke-width="0.8"/>
+    <!-- Face -->
+    <path d="M26 39 C26 24 62 24 62 39 C62 54 54 62 44 62 C34 62 26 54 26 39 Z" fill="#f6cca6"/>
+    <!-- Subtle Cheek Warmth -->
+    <ellipse cx="32" cy="50" rx="3.6" ry="2" fill="#f43f5e" opacity="0.16"/>
+    <ellipse cx="56" cy="50" rx="3.6" ry="2" fill="#f43f5e" opacity="0.16"/>
+    <!-- Hair (Stylish Veteran Salt-and-Pepper Quiff) -->
+    <path d="M25 38 C24 24 33 17 45 18 C56 18 64 25 63 38 C60 31 55 27 46 27 C36 27 29 30 25 38 Z" fill="#1e293b"/>
+    <path d="M31 23 Q40 20 50 23" fill="none" stroke="#94a3b8" stroke-width="1.4" stroke-linecap="round" opacity="0.65"/>
+    <!-- Eyebrows -->
+    <path d="${browL}" stroke="#1e293b" stroke-width="2.1" stroke-linecap="round" fill="none"/>
+    <path d="${browR}" stroke="#1e293b" stroke-width="2.1" stroke-linecap="round" fill="none"/>
+    <!-- Smart Gold-Rim Glasses -->
+    <rect x="29" y="39.5" width="12.5" height="8.5" rx="3" fill="rgba(255,255,255,0.16)" stroke="#facc15" stroke-width="1.4"/>
+    <rect x="46.5" y="39.5" width="12.5" height="8.5" rx="3" fill="rgba(255,255,255,0.16)" stroke="#facc15" stroke-width="1.4"/>
+    <line x1="41.5" y1="43.5" x2="46.5" y2="43.5" stroke="#facc15" stroke-width="1.4"/>
+    <!-- Eyes -->
+    <circle cx="35.3" cy="43.8" r="2.1" fill="#0f172a"/>
+    <circle cx="52.7" cy="43.8" r="2.1" fill="#0f172a"/>
+    <circle cx="36" cy="43" r="0.7" fill="#ffffff"/>
+    <circle cx="53.4" cy="43" r="0.7" fill="#ffffff"/>
+    <!-- Nose -->
+    <path d="M44 45 L42.8 51 Q44 52 45.4 51" fill="none" stroke="#c89469" stroke-width="1.4" stroke-linecap="round"/>
+    <!-- Light Stubble / Goatee Smile -->
+    <path d="${mouth}" stroke="#7c2d12" stroke-width="2" stroke-linecap="round" fill="${mood === "urgent" || mood === "alert" ? "#991b1b" : "none"}"/>
+    ${propSvg}
+  </svg>`;
+}
+
+function getTimeGreeting(hkHour) {
+  if (hkHour < 12) return "早晨老友";
+  if (hkHour < 17) return "午安老友";
+  return "夜晚好老友";
+}
+
+function pickKeyHorses(sim, trend) {
+  const st = sim?.standings || [];
+  const p1 = st[0];
+  const p2 = st[1];
+  const p3 = st[2];
+  const p4 = st[3];
+  const dark =
+    st.slice(1, 8).find((s) => s.tag === "冷門黑馬" || (s.ev >= 0.12 && s.market_odds >= 8 && s.place_prob >= 22)) ||
+    st.slice(1, 8).find((s) => s.tag === "半冷值搏") ||
+    p3;
+  const alerts = trend?.alerts || [];
+  const metaMap = new Map(st.map((s) => [s.number, s]));
+  const steamers = alerts
+    .filter((a) => a.signal_type === "hot" || a.signal_type === "warm")
+    .map((a) => ({ ...a, meta: metaMap.get(a.number) }))
+    .filter((a) => a.meta);
+  const placeSneaks = alerts
+    .filter((a) => a.place_stealth)
+    .map((a) => ({ ...a, meta: metaMap.get(a.number) }))
+    .filter((a) => a.meta);
+  const drifters = alerts
+    .filter((a) => a.signal_type === "cold" || a.signal_type === "cool")
+    .map((a) => ({ ...a, meta: metaMap.get(a.number) }))
+    .filter((a) => a.meta);
+
+  return { p1, p2, p3, p4, dark, steamers, placeSneaks, drifters };
+}
+
+function formatTicketActionPhrase(tickets, getStakeFn) {
+  const active = (tickets || [])
+    .map((t) => ({ ...t, stake: getStakeFn(t) }))
+    .filter((t) => t.stake > 0);
+  if (!active.length) return "今場以觀望為主，唔好勉強落注。";
+  const top2 = active.slice(0, 2);
+  return top2
+    .map((t) => `【${t.pool.split("（")[0]}】${t.selection}（$${t.stake}）`)
+    .join(" ＋ ");
+}
+
+/**
+ * Generate 神哥's main humanized Cantonese briefing for the selected race!
+ * Returns { headline, paragraphs[], quickCallText, voiceText, actionChecklist[] }.
+ */
+function buildExpertBriefing({
+  sim,
+  race,
+  trend,
+  scheduleItem,
+  risk = "balanced",
+  getStakeFn,
+  hkHour = 19,
+}) {
+  if (!sim || !sim.standings?.length) {
+    return {
+      headline: "神哥幫緊你睇排位表...",
+      paragraphs: ["等我計埋數據先，陣間同你慢慢拆局！"],
+      quickCallText: "",
+      voiceText: "",
+      actionChecklist: [],
+    };
+  }
+
+  const { p1, p2, p3, p4, dark, steamers, placeSneaks, drifters } = pickKeyHorses(sim, trend);
+  const mode = sim.bet_mode || "hybrid";
+  const greet = getTimeGreeting(hkHour);
+  const surfTxt = sim.surface && sim.surface.includes("全天候") ? "泥地" : "草地";
+  const postLbl = scheduleItem?.postLabel ? `${scheduleItem.postLabel}開跑` : "";
+  const isUrgent = scheduleItem && (scheduleItem.phase === "urgent" || scheduleItem.phase === "post");
+  const isSoon = scheduleItem && scheduleItem.phase === "soon";
+
+  const activeTickets = (sim.tickets || [])
+    .map((t) => ({ ...t, stake: getStakeFn(t) }))
+    .filter((t) => t.stake > 0);
+  const totalStake = activeTickets.reduce((a, b) => a + b.stake, 0);
+
+  // 1) Opening Hook (Humanized based on countdown urgency!)
+  let headline = "";
+  let opening = "";
+  if (isUrgent) {
+    const cd = scheduleItem.diffSec > 0 ? `仲有 ${formatCountdown(scheduleItem.diffSec)}` : "隨時入閘";
+    headline = `🚨 臨開閘喇！第 ${sim.race_no} 場（${cd}）神哥最後拍板！`;
+    opening = `老友快手喇！第 ${sim.race_no} 場《${sim.race_name_zh}》${cd}就開跑！我幫你最後覆核晒數據同飛數，下面呢份就係今場最終落飛方案，總注碼約 HK$${totalStake}，跟住買就唔會手忙腳亂。`;
+  } else if (isSoon) {
+    const mins = Math.max(1, Math.ceil(scheduleItem.diffSec / 60));
+    headline = `⏰ 仲有 ${mins} 分鐘開跑！第 ${sim.race_no} 場神哥臨場提水`;
+    opening = `${greet}！第 ${sim.race_no} 場《${sim.race_name_zh}》（${postLbl}）仲有大概 ${mins} 分鐘開閘，而家啱啱好係最黃金嘅落飛時機，等我同你講清楚點部署：`;
+  } else {
+    headline = `第 ${sim.race_no} 場《${sim.race_name_zh}》神哥拆局${postLbl ? ` · ${postLbl}` : ""}`;
+    opening = `${greet}！睇完呢場 ${sim.venue}${sim.race_class} ${sim.distance}米${surfTxt}（預計步速${sim.pace_forecast}），等神哥用最貼地嘅角度同你拆一拆：`;
+  }
+
+  // 2) Core Pattern & Horse Read (Banker vs Hybrid vs Box)
+  let patternPara = "";
+  if (mode === "banker") {
+    patternPara =
+      `今場係好靚嘅「🎯 有膽格」！${p1.number}號「${p1.name_zh}」（${p1.jockey}，${p1.draw}檔）喺模擬入面勝率高達 ${p1.win_prob}%、上名率 ${p1.place_prob}%，實力同形勢明顯彈離對手一截。有咁穩嘅膽唔使諗複雜，直接用 ${p1.number}號 做主力膽拖 ${p2.number}號「${p2.name_zh}」、${p3.number}號「${p3.name_zh}」` +
+      (p4 ? ` 同 ${p4.number}號「${p4.name_zh}」` : "") +
+      `，再配返少少副腳互串保險，就唔怕萬一熱膽跑第 3 走漏眼。`;
+  } else if (mode === "box") {
+    patternPara =
+      `坦白講，呢場屬於「⚔️ 大混戰格」，前列幾隻實力貼到實，任何一隻做單膽都好易「中腳唔中膽」！神哥真心勸你千祈唔好盲衝單膽，用 ${p1.number}、${p2.number}、${p3.number}` +
+      (p4 ? `、${p4.number}` : "") +
+      ` 號「四駒複式互串」連贏同位置Q先係皇道——只要頭四心水入面任何兩隻夾到出嚟就即刻收錢！`;
+  } else {
+    patternPara =
+      `今場唔算一面倒，但又未去到亂晒大籠，屬於「⚖️ 折衷雙膽格」。我最睇好 ${p1.number}號「${p1.name_zh}」（上名 ${p1.place_prob}%）同 ${p2.number}號「${p2.name_zh}」（${p2.jockey}）呢對孖寶，再加上 ${p3.number}號「${p3.name_zh}」做三駒互串主攻，萬一有冷門插花仲可以靠半冷腳補飛。`;
+  }
+
+  // 3) Smart Money / Odds Movement / Dark Horse Insight
+  let oddsPara = "";
+  if (trend?.hasData) {
+    const bits = [];
+    if (steamers.length) {
+      const topS = steamers[0];
+      bits.push(
+        `🔥 盤口有大動作！${topS.number}號「${topS.meta.name_zh}」由開盤 ${topS.open_win}倍 插落 ${topS.cur_win}倍（跌 ${topS.drop_pct}%），明顯有大戶落飛收貨，飛數企得硬，一定要放落心水！`
+      );
+    }
+    if (placeSneaks.length) {
+      const ps = placeSneaks[0];
+      bits.push(
+        `💎 仲捉到隻鬼馬「位置暗飛」：${ps.number}號「${ps.meta.name_zh}」獨贏 ${ps.cur_win}倍 看似冷門，但位置只得 ${ps.cur_pla}倍，明顯有人暗中掃位置，擺腳博冷一流！`
+      );
+    }
+    if (drifters.length) {
+      const dr = drifters[0];
+      bits.push(
+        `🧊 提提你避雷：${dr.number}號「${dr.meta.name_zh}」由 ${dr.open_win}倍 回飛上到 ${dr.cur_win}倍，臨場飛數走弱，唔好太重手買佢獨贏。`
+      );
+    }
+    if (!bits.length) {
+      bits.push(
+        `📈 啱啱睇過馬會即時賠率（${trend.openTime}→${trend.latestTime}），暫時飛數都算四平八穩，未見極端異常落飛，可以安心跟返模型數據部署。`
+      );
+    }
+    oddsPara = bits.join(" ");
+  } else {
+    oddsPara = `💡 貼心提提：而家仲係用模型估算賠率，臨開跑前 10 分鐘記得撳一下「抓最新賠率」，等我幫你睇埋有冇大戶臨場落飛！另外值搏半冷要吼實 ${dark.number}號「${dark.name_zh}」（約 ${dark.market_odds}倍，${dark.jockey}）。`;
+  }
+
+  // 4) Personalized Strategy Closing (Adapts to conservative / balanced / aggressive)
+  const riskTail =
+    risk === "conservative"
+      ? `見你揀咗【保守策略】，今場總注碼控制在 HK$${totalStake} 左右，我幫你集中火力喺高命中率嘅位置／位置Q，穩穩陣陣贏粒糖先！`
+      : risk === "aggressive"
+      ? `見你開咗【進取策略】，今場預咗 HK$${totalStake} 彈藥，除咗主力 Q/PQ，我都留咗注碼比你進攻獨贏同三重彩，博一鋪過肥年！`
+      : `以你揀嘅【穩健策略】（總注碼 HK$${totalStake}），我幫你主力打連贏／位置Q，再留少少彈藥做保險同小注搏冷，進可攻退可守。`;
+
+  const quickCallText = `老友！第 ${sim.race_no} 場《${sim.race_name_zh}》就快開跑！神哥建議：${formatTicketActionPhrase(
+    sim.tickets,
+    getStakeFn
+  )}（共 HK$${totalStake}）`;
+
+  const voiceText = `${opening} ${patternPara} ${oddsPara} 總結點買：${formatTicketActionPhrase(
+    sim.tickets,
+    getStakeFn
+  )}。祝你馬到功成！`;
+
+  return {
+    headline,
+    paragraphs: [opening, patternPara, oddsPara, riskTail],
+    quickCallText,
+    voiceText,
+    totalStake,
+    activeTickets,
+  };
+}
+
+/**
+ * Interactive Q&A ("問神哥") — generates authentic, specific Cantonese answers for quick-ask topics.
+ */
+function answerExpertQuestion(topic, { sim, race, trend, getStakeFn, risk = "balanced" }) {
+  if (!sim || !sim.standings?.length) {
+    return "等我載入晒今場數據先再答你呀老友！";
+  }
+  const { p1, p2, p3, p4, dark, steamers, placeSneaks, drifters } = pickKeyHorses(sim, trend);
+  const activeTickets = (sim.tickets || [])
+    .map((t) => ({ ...t, stake: getStakeFn(t) }))
+    .filter((t) => t.stake > 0);
+  const totalStake = activeTickets.reduce((a, b) => a + b.stake, 0);
+
+  if (topic === "how_to_bet") {
+    const lines = activeTickets.map(
+      (t, i) => `${i + 1}. 【${t.pool.split("（")[0]}】${t.selection} → 落 HK$${t.stake}`
+    );
+    return (
+      `最簡單直接嘅買法，跟住我張飛單順序落就得（合計 HK$${totalStake}）：\n` +
+      lines.join("\n") +
+      `\n\n神哥心得：如果你預算想再慳啲，就淨係跟頭兩張主力飛（${activeTickets
+        .slice(0, 2)
+        .map((t) => t.pool.split("（")[0])
+        .join("、")}），已經包晒今場最值搏嘅核心組合！`
+    );
+  }
+
+  if (topic === "dark_horse") {
+    const candidates = sim.standings
+      .slice(1, 9)
+      .filter((s) => s.market_odds >= 7.0 && s.place_prob >= 18)
+      .sort((a, b) => b.ev - a.ev || b.place_prob - a.place_prob);
+    const best = candidates[0] || dark;
+    const second = candidates[1];
+    let msg = `想刀仔鋸大樹？今場我最留意 ${best.number}號「${best.name_zh}」（${best.jockey} / ${best.trainer}，排 ${best.draw} 檔）！佢盤口去到 ${best.market_odds}倍，但我個 800 次模擬計出佢有 ${best.place_prob}% 上名率（值搏 EV ${best.ev >= 0 ? "+" : ""}${(best.ev * 100).toFixed(0)}%），跑法係「${best.running_style}」${best.comment_zh ? `，亮點係：${best.comment_zh}` : ""}。`;
+    if (second) {
+      msg += `\n\n如果想再拖多隻冷腳，${second.number}號「${second.name_zh}」（${second.market_odds}倍，上名率 ${second.place_prob}%）都可以擺落位置Q或者三重彩腳博爆冷！`;
+    }
+    msg += `\n\n記住呀：冷馬千祈唔好孤注買獨贏，買「位置」或者拖「位置Q」先係最聰明嘅收錢方法！`;
+    return msg;
+  }
+
+  if (topic === "pace_draw") {
+    const leaders = sim.standings.filter((s) => s.running_style === "領放");
+    const closers = sim.standings.filter((s) => s.running_style === "後上").slice(0, 3);
+    const paceAdvice =
+      sim.pace_forecast.includes("快")
+        ? `今場有 ${leaders.length} 隻領放馬（${leaders.map((h) => `${h.number}號${h.name_zh}`).join("、") || "前領群"}），前面隨時搶到火星撞地球！步速偏快最著數就係留前鬥後嘅「居中／後上」馬，例如 ${closers.map((h) => `${h.number}號「${h.name_zh}」`).join("、") || `${p1.number}號`} 末段有機會一湧而上！`
+        : sim.pace_forecast.includes("慢")
+        ? `今場步速偏慢，前領馬少，排內檔又有前速嘅馬極有著數，容易一放到底或者賺盡形勢，後上馬追起上嚟會好蝕底。`
+        : `今場步速預計四平八穩（中等），唔會太極端，最關鍵反而係「檔位」同「沿途慳唔慳到腳」——排好檔跟到靚位嘅馬最著數！`;
+
+    const wideContenders = sim.standings.slice(0, 5).filter((s) => s.draw >= 10);
+    const wideNote =
+      sim.venue === "沙田" && sim.distance === 1000 && !(sim.surface || "").includes("全天候")
+        ? `留意！沙田直路 1000 米係「外檔有著數」，高檔位反而貼近外欄易跑！`
+        : wideContenders.length
+        ? `要扣少少分嘅係 ${wideContenders.map((h) => `${h.number}號「${h.name_zh}」(${h.draw}檔)`).join("、")}，排外檔轉彎隨時要走蝕位，要靠騎師留放搭救。`
+        : `前列大熱今場檔位都算理想，冇咩大阻滯。`;
+
+    return `【步速拆解】${paceAdvice}\n\n【檔位關鍵】${wideNote}`;
+  }
+
+  if (topic === "odds_money") {
+    if (!trend?.hasData) {
+      return `老友，我哋仲未抓取今場馬會即時賠率呀！\n\n如果今日係賽馬日（或者已經開盤），你可以直接撳上面「🔄 幫我睇最新飛數」，我即刻連線馬會幫你 check 下邊隻有大戶重飛落飛、邊隻有位置暗飛！如果今日未開盤，亦可以去「模擬數據」分頁撳「🧪 走勢演練」睇下我點捉落飛。`;
+    }
+    const lines = [];
+    if (steamers.length) {
+      lines.push(
+        `🔥 【落飛重點】` +
+          steamers
+            .map((s) => `${s.number}號「${s.meta.name_zh}」(${s.open_win}→${s.cur_win}倍, 跌${s.drop_pct}%)`)
+            .join("；")
+      );
+    }
+    if (placeSneaks.length) {
+      lines.push(
+        `💎 【位置暗飛】` +
+          placeSneaks
+            .map((s) => `${s.number}號「${s.meta.name_zh}」(獨贏${s.cur_win}x 但位置僅${s.cur_pla}x)`)
+            .join("；")
+      );
+    }
+    if (drifters.length) {
+      lines.push(
+        `🧊 【回飛走弱】` +
+          drifters
+            .map((s) => `${s.number}號「${s.meta.name_zh}」(${s.open_win}→${s.cur_win}倍)`)
+            .join("；")
+      );
+    }
+    if (!lines.length) {
+      lines.push(`暫時由 ${trend.openTime} 到 ${trend.latestTime} 賠率都幾穩定，未有明顯莊家急落飛，照正路數據買就得。`);
+    }
+    return `我啱啱幫你𥄫實咗第 ${sim.race_no} 場盤口（已追蹤 ${trend.snapCount} 個時段）：\n\n${lines.join("\n")}`;
+  }
+
+  if (topic === "traps") {
+    const traps = [];
+    const vetHorses = sim.standings.slice(0, 7).filter((s) => s.vet_flag);
+    if (vetHorses.length) {
+      traps.push(
+        `🏥 健康隱憂：${vetHorses.map((h) => `${h.number}號「${h.name_zh}」(${h.vet_flag})`).join("、")} 有傷患／獸醫紀錄，狀態始終有暗湧。`
+      );
+    }
+    const overbet = sim.standings.filter((s) => s.market_odds <= 5.5 && s.ev <= -0.18).slice(0, 2);
+    if (overbet.length) {
+      traps.push(
+        `💸 過熱唔抵買：${overbet
+          .map((h) => `${h.number}號「${h.name_zh}」得 ${h.market_odds}倍 但計落勝率只係 ${h.win_prob}%`)
+          .join("、")}，熱得有啲唔值搏，唔好重注買佢獨贏！`
+      );
+    }
+    if (drifters.length) {
+      traps.push(
+        `📉 臨場回飛：${drifters
+          .map((d) => `${d.number}號「${d.meta.name_zh}」由 ${d.open_win}倍 升到 ${d.cur_win}倍`)
+          .join("、")}，大戶似係縮手，要提高警覺。`
+      );
+    }
+    if (sim.bet_mode === "box") {
+      traps.push(`⚔️ 場次陷阱：今場係混戰場，最大伏位就係「買死一隻單膽」，一走樣就全軍覆沒，記住要複式互串！`);
+    }
+    if (!traps.length) {
+      traps.push(`今場暫時未見太大明伏，唯一提提你唔好因為上鋪贏咗就越買越大，跟返預算 HK$${totalStake} 慢慢磨先長贏！`);
+    }
+    return `神哥幫你掃完今場嘅「避雷清單」：\n\n${traps.join("\n\n")}`;
+  }
+
+  return `收到老友！第 ${sim.race_no} 場重心依然係 ${p1.number}號「${p1.name_zh}」，有咩想知再隨時問我！`;
+}
+
+/**
+ * Play a pleasant HKJC-style twin chime using Web Audio API (zero external audio files!).
+ */
+function playReminderChime() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const notes = [659.25, 880.0, 1046.5]; // E5 -> A5 -> C6 crisp racing bell chime
+    notes.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.value = freq;
+      const start = ctx.currentTime + idx * 0.14;
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.exponentialRampToValueAtTime(0.14, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.42);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.45);
+    });
+    setTimeout(() => ctx.close().catch(() => {}), 1200);
+  } catch {}
+}
+
+/**
+ * Speak Cantonese voice commentary using Web Speech API (zh-HK fallback zh-TW/zh-CN).
+ */
+function speakExpertVoice(text, { onStart, onEnd } = {}) {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+    if (onEnd) onEnd();
+    return false;
+  }
+  try {
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(text);
+    const voices = window.speechSynthesis.getVoices() || [];
+    const hkVoice =
+      voices.find((v) => /zh[-_]HK/i.test(v.lang)) ||
+      voices.find((v) => /yue|cantonese|香港/i.test(`${v.lang} ${v.name}`)) ||
+      voices.find((v) => /zh[-_]TW/i.test(v.lang)) ||
+      voices.find((v) => /zh/i.test(v.lang));
+    if (hkVoice) utter.voice = hkVoice;
+    utter.lang = hkVoice?.lang || "zh-HK";
+    utter.rate = 1.04;
+    utter.pitch = 0.96;
+    utter.onstart = () => onStart && onStart();
+    utter.onend = () => onEnd && onEnd();
+    utter.onerror = () => onEnd && onEnd();
+    window.speechSynthesis.speak(utter);
+    return true;
+  } catch {
+    if (onEnd) onEnd();
+    return false;
+  }
+}
+
+function stopExpertVoice() {
+  try {
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+  } catch {}
+}
+
+/**
+ * Optional native browser Notification (gracefully skipped if denied or unsupported).
+ */
+function sendBrowserNotification(title, body) {
+  try {
+    if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+      new Notification(title, { body, icon: "./icon.svg" });
+    }
+  } catch {}
+}
+
+
 
 
 
@@ -5503,6 +6691,19 @@ const state = {
   activeTab: "tabSim",
   risk: "balanced",
   bankroll: 1800,
+  // Expert Persona & Pre-Race Reminder state
+  reminderLeadMin: 10,
+  reminderSoundOn: true,
+  demoCountdown: null, // { raceNo, targetMs }
+  alertedStages: {},
+  dismissedStages: {},
+  activeToast: null, // { raceNo, stageKey }
+  expertChatByRace: {},
+  placedTickets: {}, // key: `${meetingId}_R${raceNo}_${idx}` -> true
+  isSpeaking: false,
+  lastVoiceText: "",
+  scheduleTimerId: null,
+  lastSchedule: null,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -5554,11 +6755,41 @@ const els = {
   oddsAutoSel: $("oddsAutoSel"),
   demoOddsBtn: $("demoOddsBtn"),
   clearOddsBtn: $("clearOddsBtn"),
+  // Expert Persona & Pre-Race Alert DOM
+  expertHeroCard: $("expertHeroCard"),
+  expertAvatar: $("expertAvatar"),
+  expertTitle: $("expertTitle"),
+  expertMoodBadge: $("expertMoodBadge"),
+  expertClockLine: $("expertClockLine"),
+  expertVoiceBtn: $("expertVoiceBtn"),
+  expertFetchOddsBtn: $("expertFetchOddsBtn"),
+  expertHeadline: $("expertHeadline"),
+  expertSpeechBody: $("expertSpeechBody"),
+  expertAskChips: $("expertAskChips"),
+  expertChatLog: $("expertChatLog"),
+  reminderStatusTxt: $("reminderStatusTxt"),
+  demoAlertBtn: $("demoAlertBtn"),
+  reminderLeadSel: $("reminderLeadSel"),
+  reminderSoundBtn: $("reminderSoundBtn"),
+  notifyPermBtn: $("notifyPermBtn"),
+  placedSummary: $("placedSummary"),
+  ticketsCountHint: $("ticketsCountHint"),
+  expertAlertToast: $("expertAlertToast"),
+  eatAvatar: $("eatAvatar"),
+  eatTitle: $("eatTitle"),
+  eatCountdown: $("eatCountdown"),
+  eatMsg: $("eatMsg"),
+  eatCloseBtn: $("eatCloseBtn"),
+  eatGoBtn: $("eatGoBtn"),
+  eatOddsBtn: $("eatOddsBtn"),
+  eatVoiceBtn: $("eatVoiceBtn"),
+  navExpertBadge: $("navExpertBadge"),
 };
 
 // Persistent Storage Helpers (localStorage + IndexedDB dual-layer for mobile Safari/Chrome)
 const STORAGE_MEETING_KEY = "hkjc_uploaded_meeting_v2";
 const STORAGE_PREFS_KEY = "hkjc_user_prefs_v2";
+const STORAGE_PLACED_KEY = "hkjc_placed_tickets_v1";
 
 function idbOpen() {
   return new Promise((resolve, reject) => {
@@ -5649,6 +6880,8 @@ function saveUserPrefs() {
         risk: state.risk,
         activeRaceNo: state.activeRaceNo,
         oddsAutoIntervalMin: state.oddsAutoIntervalMin,
+        reminderLeadMin: state.reminderLeadMin,
+        reminderSoundOn: state.reminderSoundOn,
       })
     );
   } catch {}
@@ -5661,6 +6894,21 @@ function loadUserPrefs() {
   } catch {
     return null;
   }
+}
+
+function loadPlacedTickets() {
+  try {
+    const raw = localStorage.getItem(STORAGE_PLACED_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+function savePlacedTickets() {
+  try {
+    localStorage.setItem(STORAGE_PLACED_KEY, JSON.stringify(state.placedTickets));
+  } catch {}
 }
 
 const renderer = new TrackRenderer($("trackCanvas"));
@@ -5730,14 +6978,25 @@ function runAllSimulations(meeting, { preferredRaceNo = null, isSavedUpload = fa
 }
 
 function renderRaceStrip() {
+  const sched = computeRaceSchedule(state.meeting, { demoOverride: state.demoCountdown });
+  state.lastSchedule = sched;
   els.raceStrip.innerHTML = state.meeting.races
-    .map(
-      (r) => `
-    <button class="r-pill ${r.race_no === state.activeRaceNo ? "active" : ""}" data-rno="${r.race_no}">
+    .map((r, idx) => {
+      const pt = parseRacePostTime(r, state.meeting, idx);
+      const item = sched.byRace[r.race_no];
+      const urgCls =
+        item?.phase === "urgent" || item?.phase === "post"
+          ? "is-urgent"
+          : item?.phase === "soon"
+          ? "is-soon"
+          : "";
+      return `
+    <button class="r-pill ${r.race_no === state.activeRaceNo ? "active" : ""} ${urgCls}" data-rno="${r.race_no}">
       <strong>第 ${r.race_no} 場</strong>
       <span>${r.surface && r.surface.includes("全天候") ? "泥 " : ""}${r.distance}m</span>
-    </button>`
-    )
+      <span class="r-time">${pt.label}${item?.isDemo ? " 🔔" : ""}</span>
+    </button>`;
+    })
     .join("");
   els.raceStrip.querySelectorAll(".r-pill").forEach((b) => {
     b.addEventListener("click", () => selectRace(Number(b.dataset.rno)));
@@ -5878,7 +7137,108 @@ function renderLiveList(frameState, sim) {
   });
 }
 
+function getTicketRoleInfo(ticket, idx) {
+  if (ticket.pool.includes("保險")) return { label: "🛡️ 神哥保險飛", cls: "role-ins" };
+  if (ticket.pool.includes("三重彩") || ticket.confidence?.includes("搏冷")) {
+    return { label: "🎲 刀仔鋸大樹", cls: "role-fun" };
+  }
+  if (idx <= 1) return { label: "👍 神哥主力", cls: "" };
+  return { label: "💡 輔助部署", cls: "role-ins" };
+}
+
+function renderExpertChat(raceNo) {
+  if (!els.expertChatLog) return;
+  const turns = state.expertChatByRace[raceNo] || [];
+  if (!turns.length) {
+    els.expertChatLog.classList.add("hidden");
+    els.expertChatLog.innerHTML = "";
+    return;
+  }
+  els.expertChatLog.classList.remove("hidden");
+  els.expertChatLog.innerHTML =
+    turns
+      .map(
+        (t) => `
+      <div class="chat-turn">
+        <div class="chat-user">你問：${t.q}</div>
+        <div class="chat-expert"><span class="chat-expert-tag">🎩 神哥回覆：</span>${t.a}</div>
+      </div>`
+      )
+      .join("") +
+    `<div class="chat-clear-row"><button id="clearChatBtn" class="odds-mini-btn">🧹 清空本場對話</button></div>`;
+
+  const clr = document.getElementById("clearChatBtn");
+  if (clr) {
+    clr.addEventListener("click", () => {
+      state.expertChatByRace[raceNo] = [];
+      renderExpertChat(raceNo);
+    });
+  }
+}
+
+function updateExpertClockUI(sim) {
+  if (!sim || !state.meeting || !els.expertClockLine) return;
+  const sched = state.lastSchedule || computeRaceSchedule(state.meeting, { demoOverride: state.demoCountdown });
+  const item = sched.byRace[sim.race_no];
+  if (!item) return;
+
+  const isUrgent = item.phase === "urgent" || item.phase === "post";
+  els.expertClockLine.classList.toggle("urgent", isUrgent);
+  if (els.expertHeroCard) {
+    els.expertHeroCard.classList.toggle("is-urgent", isUrgent);
+  }
+
+  if (item.isDemo) {
+    const cd = item.diffSec > 0 ? formatCountdown(item.diffSec) : "開閘中！";
+    els.expertClockLine.innerHTML = `🧪 臨場提醒演練｜距離第 ${sim.race_no} 場開跑仲有 <strong class="mono">${cd}</strong>`;
+  } else if (sched.isRaceDay) {
+    if (item.phase === "finished") {
+      els.expertClockLine.innerHTML = `🏁 第 ${sim.race_no} 場（${item.postLabel}）已開跑／完賽`;
+    } else if (item.phase === "post") {
+      els.expertClockLine.innerHTML = `🚨 第 ${sim.race_no} 場（${item.postLabel}）<strong>正在入閘開跑！</strong>`;
+    } else {
+      els.expertClockLine.innerHTML = `🕒 ${item.postLabel} 開跑｜距離開閘仲有 <strong class="mono">${formatCountdown(item.diffSec)}</strong>`;
+    }
+  } else {
+    els.expertClockLine.innerHTML = `📅 ${sched.meetingDate} 賽期 · 第 ${sim.race_no} 場原定 <strong>${item.postLabel}</strong> 開跑${item.estimated ? "（估算）" : ""}`;
+  }
+}
+
 function renderBetting(sim) {
+  const race = state.meeting?.races.find((r) => r.race_no === sim.race_no);
+  const trend = state.oddsTrendsByRace[sim.race_no] || { hasData: false, alerts: [] };
+  const sched = computeRaceSchedule(state.meeting, { demoOverride: state.demoCountdown });
+  state.lastSchedule = sched;
+  const schedItem = sched.byRace[sim.race_no];
+
+  // 1. Update Expert Persona (神哥) Avatar, Mood & Humanized Briefing
+  const moodInfo = resolveExpertMood(sim, trend, schedItem);
+  if (els.expertAvatar) els.expertAvatar.innerHTML = renderExpertAvatarSvg(moodInfo.mood);
+  if (els.expertTitle) els.expertTitle.textContent = moodInfo.title;
+  if (els.expertMoodBadge) {
+    els.expertMoodBadge.textContent = moodInfo.badge;
+    els.expertMoodBadge.className = `exp-mood-badge ${moodInfo.badgeClass}`;
+  }
+  updateExpertClockUI(sim);
+
+  const briefing = buildExpertBriefing({
+    sim,
+    race,
+    trend,
+    scheduleItem: schedItem,
+    risk: state.risk,
+    getStakeFn: getStake,
+    hkHour: sched.hkNow.hour,
+  });
+  state.lastVoiceText = briefing.voiceText;
+
+  if (els.expertHeadline) els.expertHeadline.textContent = briefing.headline;
+  if (els.expertSpeechBody) {
+    els.expertSpeechBody.innerHTML = briefing.paragraphs.map((p) => `<p>${p}</p>`).join("");
+  }
+  renderExpertChat(sim.race_no);
+
+  // 2. Mode badge & controls
   const modeInfo = sim.bet_mode_info || { mode: "hybrid", tag: "⚖️ 折衷雙膽", title: "" };
   const override = state.raceModeOverrides[sim.race_no] || "auto";
   if (els.betModeBadge) {
@@ -5891,26 +7251,74 @@ function renderBetting(sim) {
     btn.classList.toggle("active", btn.dataset.mode === override);
   });
 
-  els.raceSummary.textContent = sim.summary_zh;
+  if (els.raceSummary) els.raceSummary.textContent = sim.summary_zh;
+
+  // 3. Tickets List with Expert Role & "已落飛" tracker
+  const meetingId = state.meeting?.meeting_id || "default";
   let total = 0;
+  let placedCount = 0;
+  let placedStake = 0;
+  let activeCount = 0;
+
   els.ticketsList.innerHTML = sim.tickets
-    .map((t) => {
+    .map((t, idx) => {
       const stake = getStake(t);
       total += stake;
+      if (stake > 0) activeCount++;
+      const tKey = `${meetingId}_R${sim.race_no}_${idx}`;
+      const isPlaced = Boolean(state.placedTickets[tKey]) && stake > 0;
+      if (isPlaced) {
+        placedCount++;
+        placedStake += stake;
+      }
       const evStr = `${t.expected_ev >= 0 ? "+" : ""}${(t.expected_ev * 100).toFixed(1)}%`;
       const isIns = t.pool.includes("保險");
+      const role = getTicketRoleInfo(t, idx);
       return `
-      <div class="ticket-card ${stake === 0 ? "skipped" : ""}">
+      <div class="ticket-card ${stake === 0 ? "skipped" : ""} ${isPlaced ? "is-placed" : ""}">
         <div class="t-top">
-          <span class="pool-tag ${isIns ? "insurance" : ""}">${t.pool}</span>
+          <div class="t-badges-left">
+            <span class="pool-tag ${isIns ? "insurance" : ""}">${t.pool}</span>
+            <span class="exp-role-pill ${role.cls}">${role.label}</span>
+          </div>
           <span class="t-stake">${stake > 0 ? `HK$${stake}` : "保守略過"}</span>
         </div>
         <div class="t-sel">${t.selection}</div>
-        <div class="t-rat">${t.rationale}（信心：${t.confidence}｜EV ${evStr}）</div>
+        <div class="t-rat">💬 神哥點評：${t.rationale}</div>
+        <div class="t-foot">
+          <span class="muted-xs">信心：${t.confidence}｜期望值 EV ${evStr}</span>
+          ${
+            stake > 0
+              ? `<button class="place-check-btn ${isPlaced ? "placed" : ""}" data-tkey="${tKey}">${
+                  isPlaced ? "✅ 已落飛" : "☐ 標記已落飛"
+                }</button>`
+              : ""
+          }
+        </div>
       </div>`;
     })
     .join("");
+
+  els.ticketsList.querySelectorAll(".place-check-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const k = btn.dataset.tkey;
+      if (state.placedTickets[k]) delete state.placedTickets[k];
+      else state.placedTickets[k] = true;
+      savePlacedTickets();
+      renderBetting(sim);
+    });
+  });
+
   els.raceStakeTotal.textContent = `HK$${total.toLocaleString()}`;
+  if (els.ticketsCountHint) {
+    els.ticketsCountHint.textContent = `共 ${activeCount} 張建議飛`;
+  }
+  if (els.placedSummary) {
+    els.placedSummary.textContent =
+      placedCount > 0
+        ? `✅ 已落飛 ${placedCount}/${activeCount} 張（已買 HK$${placedStake.toLocaleString()}）`
+        : "點選下方「標記已落飛」可紀錄實際已買注碼";
+  }
 }
 
 function renderHorseCards(sim) {
@@ -6094,7 +7502,194 @@ function switchTab(tabId) {
   } else if (tabId === "tabData") {
     const sim = state.simulations[state.activeRaceNo];
     if (sim) setTimeout(() => renderOddsPanel(sim), 30);
+  } else if (tabId === "tabBet") {
+    const sim = state.simulations[state.activeRaceNo];
+    if (sim) renderBetting(sim);
   }
+}
+
+// =========================================================================
+// Expert 神哥 Pre-Race Reminder Scheduler, Alert Toast & Interactive Voice
+// =========================================================================
+function updateReminderControlsUI() {
+  if (els.reminderLeadSel) els.reminderLeadSel.value = String(state.reminderLeadMin);
+  if (els.reminderSoundBtn) {
+    els.reminderSoundBtn.textContent = state.reminderSoundOn ? "🔔 提示音：開" : "🔕 提示音：關";
+  }
+  if (els.reminderStatusTxt) {
+    if (state.demoCountdown) {
+      els.reminderStatusTxt.textContent = `🧪 正在演練第 ${state.demoCountdown.raceNo} 場臨開賽提醒（再撳右邊掣可結束演練）`;
+    } else if (state.reminderLeadMin > 0) {
+      els.reminderStatusTxt.textContent = `賽日開跑前 ${state.reminderLeadMin} 分鐘及最後 3 分鐘，神哥會自動彈出提你落飛`;
+    } else {
+      els.reminderStatusTxt.textContent = "已關閉自動提醒（你仍可隨時手動睇神哥貼士）";
+    }
+  }
+  if (els.demoAlertBtn) {
+    els.demoAlertBtn.textContent = state.demoCountdown ? "⏹️ 結束演練" : "⏱️ 試睇臨場提醒";
+  }
+  if (els.notifyPermBtn && typeof Notification !== "undefined") {
+    els.notifyPermBtn.classList.toggle("hidden", Notification.permission !== "default");
+  }
+}
+
+function toggleExpertVoice(textOverride = null) {
+  if (state.isSpeaking) {
+    stopExpertVoice();
+    state.isSpeaking = false;
+    if (els.expertVoiceBtn) {
+      els.expertVoiceBtn.textContent = "🔊 聽神哥講";
+      els.expertVoiceBtn.classList.remove("speaking");
+    }
+    return;
+  }
+  const speechText = textOverride || state.lastVoiceText;
+  if (!speechText) return;
+  const ok = speakExpertVoice(speechText, {
+    onStart: () => {
+      state.isSpeaking = true;
+      if (els.expertVoiceBtn) {
+        els.expertVoiceBtn.textContent = "⏹️ 停播語音";
+        els.expertVoiceBtn.classList.add("speaking");
+      }
+    },
+    onEnd: () => {
+      state.isSpeaking = false;
+      if (els.expertVoiceBtn) {
+        els.expertVoiceBtn.textContent = "🔊 聽神哥講";
+        els.expertVoiceBtn.classList.remove("speaking");
+      }
+    },
+  });
+  if (!ok) {
+    alert("此瀏覽器暫未支援粵語語音播放。");
+  }
+}
+
+function showExpertAlertToast(raceNo, stageKey, item, { chime = true } = {}) {
+  const sim = state.simulations[raceNo];
+  const race = state.meeting?.races.find((r) => r.race_no === raceNo);
+  if (!sim || !els.expertAlertToast) return;
+
+  const trend = state.oddsTrendsByRace[raceNo] || { hasData: false, alerts: [] };
+  const briefing = buildExpertBriefing({
+    sim,
+    race,
+    trend,
+    scheduleItem: item,
+    risk: state.risk,
+    getStakeFn: getStake,
+  });
+
+  const isUrgent = item.phase === "urgent" || item.phase === "post";
+  state.activeToast = { raceNo, stageKey, voiceText: briefing.voiceText };
+
+  els.expertAlertToast.classList.remove("hidden");
+  els.expertAlertToast.classList.toggle("is-urgent", isUrgent);
+  if (els.eatAvatar) els.eatAvatar.innerHTML = renderExpertAvatarSvg(isUrgent ? "urgent" : "alert");
+  if (els.eatTitle) {
+    els.eatTitle.textContent = isUrgent
+      ? `🚨 神哥急Call：第 ${raceNo} 場就開閘！`
+      : `⏰ 神哥提水：第 ${raceNo} 場就快開跑`;
+  }
+  if (els.eatCountdown) {
+    els.eatCountdown.textContent = item.diffSec > 0 ? formatCountdown(item.diffSec) : "開閘！";
+  }
+  if (els.eatMsg) {
+    els.eatMsg.textContent = briefing.quickCallText;
+  }
+
+  if (chime && state.reminderSoundOn) {
+    playReminderChime();
+  }
+  if (chime && !item.isDemo) {
+    sendBrowserNotification(
+      `🎩 神哥提醒：第 ${raceNo} 場仲有 ${Math.max(1, Math.ceil(item.diffSec / 60))} 分鐘開跑`,
+      briefing.quickCallText
+    );
+  }
+}
+
+function hideExpertAlertToast({ markDismissed = false } = {}) {
+  if (markDismissed && state.activeToast?.stageKey) {
+    state.dismissedStages[state.activeToast.stageKey] = true;
+  }
+  state.activeToast = null;
+  if (els.expertAlertToast) els.expertAlertToast.classList.add("hidden");
+}
+
+function tickRaceReminders() {
+  if (!state.meeting) return;
+  const sched = computeRaceSchedule(state.meeting, { demoOverride: state.demoCountdown });
+  state.lastSchedule = sched;
+
+  // Auto-clear expired demo countdown
+  if (state.demoCountdown && sched.byRace[state.demoCountdown.raceNo]?.diffSec < -45) {
+    state.demoCountdown = null;
+    updateReminderControlsUI();
+    renderRaceStrip();
+  }
+
+  // Update active race clock line
+  const activeSim = state.simulations[state.activeRaceNo];
+  if (activeSim) updateExpertClockUI(activeSim);
+
+  // Update nav badge for soonest upcoming race
+  const next = sched.nextUpcoming;
+  const leadSec = state.reminderLeadMin * 60;
+  if (els.navExpertBadge) {
+    if (next && next.diffSec > -30 && (next.isDemo || (leadSec > 0 && next.diffSec <= leadSec))) {
+      els.navExpertBadge.classList.remove("hidden");
+      els.navExpertBadge.textContent =
+        next.diffSec <= 0 ? "GO" : `${Math.max(1, Math.ceil(next.diffSec / 60))}m`;
+    } else {
+      els.navExpertBadge.classList.add("hidden");
+    }
+  }
+
+  // Update active toast live countdown
+  if (state.activeToast) {
+    const tItem = sched.byRace[state.activeToast.raceNo];
+    if (tItem && els.eatCountdown) {
+      els.eatCountdown.textContent = tItem.diffSec > 0 ? formatCountdown(tItem.diffSec) : "開閘！";
+    }
+    if (!tItem || tItem.diffSec < -60) {
+      hideExpertAlertToast();
+    }
+  }
+
+  // Check alert triggers across all races
+  const meetingKey = state.meeting.meeting_id || state.meeting.date || "m";
+  for (const item of sched.items) {
+    if (!item.isDemo && (state.reminderLeadMin <= 0 || !sched.isRaceDay)) continue;
+    if (item.diffSec === null || item.diffSec <= -10) continue;
+
+    let stage = null;
+    if (item.diffSec <= 180) stage = "urgent";
+    else if (item.isDemo || item.diffSec <= leadSec) stage = "lead";
+
+    if (!stage) continue;
+    const stageKey = `${meetingKey}_R${item.race_no}_${stage}${item.isDemo ? "_demo" : ""}`;
+    if (state.alertedStages[stageKey] || state.dismissedStages[stageKey]) continue;
+
+    state.alertedStages[stageKey] = true;
+    showExpertAlertToast(item.race_no, stageKey, item, { chime: true });
+
+    // If entering pre-race window on real race day, silently check freshest live HKJC odds
+    if (!item.isDemo && Date.now() - state.lastOddsFetchTs > 180000) {
+      handleFetchLiveOdds({ silent: true });
+    }
+    // Re-render Expert tab if user is currently viewing that race
+    if (state.activeRaceNo === item.race_no && activeSim) {
+      renderBetting(activeSim);
+    }
+    break;
+  }
+}
+
+function startRaceReminderClock() {
+  if (state.scheduleTimerId) clearInterval(state.scheduleTimerId);
+  state.scheduleTimerId = setInterval(tickRaceReminders, 1000);
 }
 
 // Renderer hooks
@@ -6242,6 +7837,113 @@ if (els.goParlayBtn) {
 if (els.exportPdfBetBtn) els.exportPdfBetBtn.addEventListener("click", handleExportPdf);
 if (els.exportPdfDailyBtn) els.exportPdfDailyBtn.addEventListener("click", handleExportPdf);
 
+// Expert 神哥 Interactive Event Handlers
+if (els.expertVoiceBtn) {
+  els.expertVoiceBtn.addEventListener("click", () => toggleExpertVoice());
+}
+if (els.expertFetchOddsBtn) {
+  els.expertFetchOddsBtn.addEventListener("click", () => handleFetchLiveOdds({ silent: false }));
+}
+if (els.expertAskChips) {
+  els.expertAskChips.querySelectorAll(".ask-chip").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      const topic = chip.dataset.topic;
+      const sim = state.simulations[state.activeRaceNo];
+      const race = state.meeting?.races.find((r) => r.race_no === state.activeRaceNo);
+      if (!sim) return;
+      const trend = state.oddsTrendsByRace[sim.race_no] || { hasData: false, alerts: [] };
+      const reply = answerExpertQuestion(topic, {
+        sim,
+        race,
+        trend,
+        getStakeFn: getStake,
+        risk: state.risk,
+      });
+      if (!state.expertChatByRace[sim.race_no]) state.expertChatByRace[sim.race_no] = [];
+      state.expertChatByRace[sim.race_no].push({
+        q: chip.textContent.trim(),
+        a: reply,
+      });
+      // Keep last 5 turns per race to stay crisp on mobile
+      state.expertChatByRace[sim.race_no] = state.expertChatByRace[sim.race_no].slice(-5);
+      renderExpertChat(sim.race_no);
+      els.expertChatLog?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    });
+  });
+}
+if (els.reminderLeadSel) {
+  els.reminderLeadSel.addEventListener("change", (e) => {
+    state.reminderLeadMin = Number(e.target.value) || 0;
+    saveUserPrefs();
+    updateReminderControlsUI();
+    tickRaceReminders();
+  });
+}
+if (els.reminderSoundBtn) {
+  els.reminderSoundBtn.addEventListener("click", () => {
+    state.reminderSoundOn = !state.reminderSoundOn;
+    saveUserPrefs();
+    updateReminderControlsUI();
+    if (state.reminderSoundOn) playReminderChime();
+  });
+}
+if (els.notifyPermBtn) {
+  els.notifyPermBtn.addEventListener("click", async () => {
+    if (typeof Notification === "undefined") return;
+    try {
+      const res = await Notification.requestPermission();
+      updateReminderControlsUI();
+      if (res === "granted") {
+        sendBrowserNotification("🎩 神哥已就位！", "臨開賽前會準時通知你落飛同心水建議！");
+      }
+    } catch {}
+  });
+}
+if (els.demoAlertBtn) {
+  els.demoAlertBtn.addEventListener("click", () => {
+    if (state.demoCountdown) {
+      state.demoCountdown = null;
+      hideExpertAlertToast();
+      updateReminderControlsUI();
+      renderRaceStrip();
+      const sim = state.simulations[state.activeRaceNo];
+      if (sim) renderBetting(sim);
+      return;
+    }
+    const rno = state.activeRaceNo;
+    // Set a realistic 2m 45s live countdown so user feels the urgent pre-race call immediately!
+    state.demoCountdown = { raceNo: rno, targetMs: Date.now() + 165 * 1000 };
+    const mKey = state.meeting?.meeting_id || state.meeting?.date || "m";
+    delete state.alertedStages[`${mKey}_R${rno}_urgent_demo`];
+    delete state.dismissedStages[`${mKey}_R${rno}_urgent_demo`];
+    updateReminderControlsUI();
+    renderRaceStrip();
+    const sim = state.simulations[rno];
+    if (sim) renderBetting(sim);
+    tickRaceReminders();
+  });
+}
+if (els.eatCloseBtn) {
+  els.eatCloseBtn.addEventListener("click", () => hideExpertAlertToast({ markDismissed: true }));
+}
+if (els.eatGoBtn) {
+  els.eatGoBtn.addEventListener("click", () => {
+    const rno = state.activeToast?.raceNo;
+    hideExpertAlertToast();
+    if (rno && rno !== state.activeRaceNo) selectRace(rno);
+    switchTab("tabBet");
+    els.expertHeroCard?.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+}
+if (els.eatOddsBtn) {
+  els.eatOddsBtn.addEventListener("click", () => handleFetchLiveOdds({ silent: false }));
+}
+if (els.eatVoiceBtn) {
+  els.eatVoiceBtn.addEventListener("click", () => {
+    toggleExpertVoice(state.activeToast?.voiceText || state.lastVoiceText);
+  });
+}
+
 async function handleFetchLiveOdds({ silent = false } = {}) {
   if (!state.meeting || state.isFetchingOdds) return;
   state.isFetchingOdds = true;
@@ -6387,6 +8089,7 @@ if ("serviceWorker" in navigator) {
 
 // Startup: restore saved user prefs & last uploaded meeting (fallback to built-in meeting)
 (async () => {
+  state.placedTickets = loadPlacedTickets();
   const prefs = loadUserPrefs();
   if (prefs) {
     if (prefs.bankroll >= 100) {
@@ -6401,8 +8104,16 @@ if ("serviceWorker" in navigator) {
       state.oddsAutoIntervalMin = prefs.oddsAutoIntervalMin;
       if (els.oddsAutoSel) els.oddsAutoSel.value = String(prefs.oddsAutoIntervalMin);
     }
+    if (typeof prefs.reminderLeadMin === "number") {
+      state.reminderLeadMin = prefs.reminderLeadMin;
+    }
+    if (typeof prefs.reminderSoundOn === "boolean") {
+      state.reminderSoundOn = prefs.reminderSoundOn;
+    }
   }
+  updateReminderControlsUI();
   scheduleOddsAutoRecorder();
+  startRaceReminderClock();
 
   setLoading(true, "正在載入賽事並執行 v2.0 蒙地卡羅深度模擬...");
   try {

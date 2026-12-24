@@ -247,6 +247,138 @@ body {
   cursor: pointer;
 }
 
+/* Action Bar & PDF Export Button */
+.mode-box {
+  margin-top: 10px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid rgba(250, 204, 21, 0.24);
+}
+.mode-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  margin-bottom: 7px; font-size: 0.76rem;
+}
+.mode-pill {
+  font-weight: 800; font-size: 0.74rem; padding: 2px 8px; border-radius: 999px;
+}
+.mode-banker { background: rgba(16, 185, 129, 0.24); color: #6ee7b7; }
+.mode-hybrid { background: rgba(250, 204, 21, 0.22); color: #fde047; }
+.mode-box-tag { background: rgba(244, 63, 94, 0.22); color: #fda4af; }
+.mode-group {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px;
+}
+.mode-btn {
+  border: 1px solid var(--border); background: var(--card2); color: var(--muted);
+  font-size: 0.72rem; font-weight: 800; padding: 6px 4px; border-radius: 8px; cursor: pointer;
+}
+.mode-btn.active {
+  background: linear-gradient(135deg, #065f46, #047857);
+  border-color: var(--gold); color: #fef08a;
+}
+.pool-tag.insurance { background: rgba(245, 158, 11, 0.22); color: #fcd34d; }
+
+/* Live HKJC Odds Tracker & Trend Chart */
+.odds-panel {
+  background: linear-gradient(160deg, #0b241b, var(--card));
+  border: 1px solid var(--border-gold);
+  border-radius: 14px;
+  padding: 12px;
+  margin-bottom: 12px;
+}
+.odds-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px;
+}
+.odds-head h3 { font-size: 0.92rem; font-weight: 800; color: #fef08a; }
+.odds-status-line { font-size: 0.74rem; color: #cbd5e1; margin-bottom: 9px; line-height: 1.4; }
+.odds-controls {
+  display: grid; grid-template-columns: 1.35fr 1fr 0.95fr; gap: 6px; margin-bottom: 9px;
+}
+@media (max-width: 430px) {
+  .odds-controls { grid-template-columns: 1fr 1fr; }
+}
+.odds-chart-wrap {
+  width: 100%; border-radius: 10px; overflow: hidden;
+  border: 1px solid rgba(52, 211, 153, 0.22); background: #07130e;
+  margin-bottom: 8px;
+}
+.odds-alerts {
+  display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px;
+}
+.odds-chip {
+  font-size: 0.72rem; font-weight: 800; padding: 3px 8px; border-radius: 8px;
+  display: inline-flex; align-items: center; gap: 4px;
+}
+.odds-hot { background: rgba(239, 68, 68, 0.22); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.45); }
+.odds-warm { background: rgba(16, 185, 129, 0.22); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.45); }
+.odds-place { background: rgba(168, 85, 247, 0.24); color: #e9d5ff; border: 1px solid rgba(168, 85, 247, 0.45); }
+.odds-cold { background: rgba(56, 189, 248, 0.16); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.35); }
+.odds-move-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  font-size: 0.74rem; margin-bottom: 6px; padding: 5px 8px; border-radius: 7px;
+  background: rgba(255, 255, 255, 0.04);
+}
+.odds-mini-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 0.72rem;
+}
+.odds-mini-btn {
+  border: 1px solid var(--border-gold); background: rgba(250, 204, 21, 0.12);
+  color: #fde047; font-size: 0.7rem; font-weight: 800; padding: 3px 8px;
+  border-radius: 999px; cursor: pointer;
+}
+
+.bet-actions {
+  display: flex; gap: 8px; margin-top: 10px;
+}
+.bet-actions .btn { flex: 1; padding: 9px 10px; }
+.btn-pdf-export {
+  width: 100%; margin-top: 12px; padding: 11px 14px;
+  border: none; border-radius: 10px; cursor: pointer;
+  background: linear-gradient(135deg, #facc15, #ca8a04);
+  color: #06120e; font-size: 0.86rem; font-weight: 900;
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  box-shadow: 0 3px 12px rgba(234, 179, 8, 0.25);
+}
+.btn-pdf-export:active { transform: scale(0.98); }
+
+/* Parlay (過關) Recommendations */
+.section-subhead {
+  display: flex; align-items: center; justify-content: space-between;
+  margin: 14px 2px 8px;
+}
+.section-subhead h3 { font-size: 0.94rem; font-weight: 800; color: #fef08a; }
+.parlay-list { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
+.parlay-card {
+  background: linear-gradient(150deg, rgba(16, 46, 35, 0.92), var(--card));
+  border: 1px solid var(--border-gold);
+  border-radius: 13px;
+  padding: 12px 14px;
+}
+.parlay-card.skipped { opacity: 0.5; border-color: var(--border); }
+.p-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.p-title-wrap { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.p-title { font-size: 0.94rem; font-weight: 900; color: #fef9c3; }
+.p-formula { font-size: 0.72rem; color: #6ee7b7; background: rgba(16, 185, 129, 0.16); padding: 2px 7px; border-radius: 6px; font-weight: 700; }
+.parlay-legs { display: flex; flex-direction: column; gap: 6px; margin-bottom: 9px; }
+.parlay-leg {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  background: rgba(0, 0, 0, 0.26); border: 1px solid rgba(52, 211, 153, 0.14);
+  border-radius: 8px; padding: 7px 10px; font-size: 0.8rem; cursor: pointer;
+}
+.parlay-leg:hover { border-color: var(--gold); }
+.p-leg-left { display: flex; align-items: center; gap: 7px; }
+.p-race-tag { background: var(--gold); color: #06120e; font-size: 0.68rem; font-weight: 900; padding: 2px 6px; border-radius: 5px; }
+.p-pool-mini { font-size: 0.68rem; font-weight: 800; padding: 2px 6px; border-radius: 5px; background: rgba(56, 189, 248, 0.18); color: #bae6fd; }
+.p-metrics {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+  background: rgba(0, 0, 0, 0.28); border-radius: 8px; padding: 7px; text-align: center;
+  margin-bottom: 7px;
+}
+.p-metrics span { display: block; font-size: 0.66rem; color: var(--muted); }
+.p-metrics strong { font-size: 0.84rem; font-family: ui-monospace, monospace; color: #f8fafc; }
+
 .disclaimer { text-align: center; font-size: 0.72rem; color: var(--muted); margin: 16px 0; }
 
 /* Fixed Bottom Nav */
@@ -281,3 +413,378 @@ body {
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 .loading-text { color: #fef08a; font-size: 0.9rem; font-weight: 700; text-align: center; padding: 0 20px; }
+
+/* Betting Expert Persona (神哥) */
+.expert-hero-card {
+  background: linear-gradient(155deg, #0b2d22 0%, #0b1b15 58%, #101f19 100%);
+  border: 1.5px solid var(--border-gold);
+  border-radius: 16px;
+  padding: 13px;
+  margin-bottom: 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+.expert-hero-card.is-urgent {
+  border-color: #f87171;
+  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.25), 0 8px 26px rgba(220, 38, 38, 0.22);
+}
+.exp-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 11px;
+}
+.exp-avatar-wrap {
+  width: 68px;
+  height: 68px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  position: relative;
+}
+.exp-avatar-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.4));
+}
+.expert-hero-card.is-urgent .exp-avatar-wrap {
+  animation: expPulse 1.5s ease-in-out infinite;
+}
+@keyframes expPulse {
+  0%, 100% { transform: scale(1); filter: drop-shadow(0 0 0 rgba(239, 68, 68, 0)); }
+  50% { transform: scale(1.04); filter: drop-shadow(0 0 10px rgba(248, 113, 113, 0.65)); }
+}
+.exp-id { flex: 1; min-width: 0; }
+.exp-name-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.exp-name {
+  font-size: 1rem;
+  font-weight: 900;
+  color: #fef08a;
+}
+.exp-mood-badge {
+  font-size: 0.68rem;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+.exp-badge-steady { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.4); }
+.exp-badge-confident { background: rgba(250, 204, 21, 0.2); color: #fef08a; border: 1px solid rgba(250, 204, 21, 0.45); }
+.exp-badge-cautious { background: rgba(148, 163, 184, 0.2); color: #e2e8f0; border: 1px solid rgba(148, 163, 184, 0.4); }
+.exp-badge-hot { background: rgba(249, 115, 22, 0.25); color: #fed7aa; border: 1px solid rgba(249, 115, 22, 0.5); }
+.exp-badge-soon { background: rgba(245, 158, 11, 0.26); color: #fde68a; border: 1px solid rgba(245, 158, 11, 0.55); }
+.exp-badge-urgent { background: rgba(239, 68, 68, 0.28); color: #fecaca; border: 1px solid rgba(248, 113, 113, 0.65); }
+
+.exp-clock-line {
+  font-size: 0.74rem;
+  color: #cbd5e1;
+  margin-bottom: 6px;
+  line-height: 1.35;
+}
+.exp-clock-line strong { color: #facc15; }
+.exp-clock-line.urgent strong { color: #fca5a5; }
+.exp-mini-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.exp-chip-btn {
+  border: 1px solid rgba(250, 204, 21, 0.35);
+  background: rgba(250, 204, 21, 0.1);
+  color: #fef08a;
+  font-size: 0.7rem;
+  font-weight: 800;
+  padding: 4px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.exp-chip-btn.speaking {
+  background: rgba(239, 68, 68, 0.25);
+  border-color: #f87171;
+  color: #fecaca;
+}
+
+/* Speech Bubble */
+.expert-bubble {
+  position: relative;
+  background: rgba(5, 14, 10, 0.68);
+  border: 1px solid rgba(52, 211, 153, 0.28);
+  border-radius: 13px;
+  padding: 11px 13px;
+  margin-bottom: 10px;
+}
+.expert-bubble::before {
+  content: "";
+  position: absolute;
+  top: -7px;
+  left: 26px;
+  width: 12px;
+  height: 12px;
+  background: #07140f;
+  border-left: 1px solid rgba(52, 211, 153, 0.28);
+  border-top: 1px solid rgba(52, 211, 153, 0.28);
+  transform: rotate(45deg);
+}
+.exp-headline {
+  font-size: 0.88rem;
+  font-weight: 900;
+  color: #fef08a;
+  margin-bottom: 7px;
+  line-height: 1.35;
+}
+.exp-speech-body {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 0.81rem;
+  color: #e2f7ee;
+  line-height: 1.56;
+}
+.exp-speech-body p { margin: 0; }
+
+/* Interactive Q&A Chips */
+.exp-ask-wrap { margin-top: 8px; }
+.exp-ask-label {
+  font-size: 0.72rem;
+  color: var(--muted);
+  margin-bottom: 6px;
+  font-weight: 700;
+}
+.exp-ask-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ask-chip {
+  border: 1px solid rgba(52, 211, 153, 0.3);
+  background: rgba(16, 185, 129, 0.11);
+  color: #a7f3d0;
+  font-size: 0.73rem;
+  font-weight: 700;
+  padding: 6px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: transform 0.12s, border-color 0.15s, background 0.15s;
+}
+.ask-chip:active { transform: scale(0.96); }
+.ask-chip:hover, .ask-chip.active {
+  background: rgba(250, 204, 21, 0.18);
+  border-color: var(--gold);
+  color: #fef08a;
+}
+
+/* Expert Chat Log */
+.exp-chat-log {
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px dashed rgba(52, 211, 153, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.chat-turn { display: flex; flex-direction: column; gap: 5px; }
+.chat-user {
+  align-self: flex-end;
+  background: rgba(250, 204, 21, 0.18);
+  border: 1px solid rgba(250, 204, 21, 0.35);
+  color: #fef9c3;
+  font-size: 0.76rem;
+  font-weight: 700;
+  padding: 6px 10px;
+  border-radius: 12px 12px 2px 12px;
+  max-width: 86%;
+}
+.chat-expert {
+  align-self: flex-start;
+  background: rgba(15, 36, 28, 0.92);
+  border: 1px solid rgba(52, 211, 153, 0.32);
+  color: #e2f7ee;
+  font-size: 0.79rem;
+  line-height: 1.55;
+  padding: 8px 11px;
+  border-radius: 12px 12px 12px 2px;
+  white-space: pre-line;
+  max-width: 96%;
+}
+.chat-expert-tag {
+  display: block;
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: #facc15;
+  margin-bottom: 3px;
+}
+.chat-clear-row {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* Pre-Race Reminder Card */
+.reminder-card {
+  background: linear-gradient(155deg, #10251d, var(--card));
+  border: 1px solid rgba(250, 204, 21, 0.28);
+}
+.rem-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 9px;
+}
+.rem-head strong { font-size: 0.88rem; color: #fef08a; }
+.rem-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.rem-controls > * { flex: 1; min-width: 118px; }
+
+/* Ticket Role Badges & Placed Check */
+.t-badges-left { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.exp-role-pill {
+  font-size: 0.66rem;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(250, 204, 21, 0.15);
+  color: #fde047;
+  border: 1px solid rgba(250, 204, 21, 0.3);
+}
+.exp-role-pill.role-ins { background: rgba(56, 189, 248, 0.16); color: #bae6fd; border-color: rgba(56, 189, 248, 0.35); }
+.exp-role-pill.role-fun { background: rgba(168, 85, 247, 0.2); color: #e9d5ff; border-color: rgba(168, 85, 247, 0.38); }
+.t-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+.place-check-btn {
+  border: 1px solid rgba(52, 211, 153, 0.32);
+  background: rgba(255, 255, 255, 0.04);
+  color: #cbd5e1;
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 4px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.place-check-btn.placed {
+  background: rgba(16, 185, 129, 0.24);
+  border-color: #34d399;
+  color: #6ee7b7;
+}
+.ticket-card.is-placed {
+  border-color: rgba(52, 211, 153, 0.52);
+  background: linear-gradient(150deg, rgba(6, 78, 59, 0.28), var(--card));
+}
+
+/* Nav Badge */
+.nav-ico-wrap { position: relative; display: inline-flex; align-items: center; justify-content: center; }
+.nav-badge {
+  position: absolute;
+  top: -4px;
+  right: -12px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 0.6rem;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid #06120e;
+  animation: expPulse 1.4s ease-in-out infinite;
+}
+
+/* Floating Cross-Tab Pre-Race Alert Toast */
+.expert-alert-toast {
+  position: fixed;
+  left: 10px;
+  right: 10px;
+  bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+  z-index: 60;
+  max-width: 780px;
+  margin: 0 auto;
+  background: linear-gradient(155deg, rgba(24, 15, 10, 0.97), rgba(10, 26, 20, 0.98));
+  border: 1.8px solid #facc15;
+  border-radius: 15px;
+  padding: 11px 12px;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.62), 0 0 0 2px rgba(250, 204, 21, 0.18);
+  backdrop-filter: blur(12px);
+  animation: toastSlideUp 0.28s ease-out;
+}
+.expert-alert-toast.is-urgent {
+  border-color: #f87171;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.68), 0 0 0 2px rgba(239, 68, 68, 0.3);
+}
+@keyframes toastSlideUp {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.eat-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 9px;
+}
+.eat-avatar { width: 46px; height: 46px; flex-shrink: 0; }
+.eat-content { flex: 1; min-width: 0; }
+.eat-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 3px;
+}
+.eat-head strong { font-size: 0.86rem; color: #fef08a; }
+.eat-cd {
+  font-size: 0.72rem;
+  font-weight: 900;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(239, 68, 68, 0.26);
+  color: #fecaca;
+  border: 1px solid rgba(248, 113, 113, 0.55);
+}
+.eat-msg {
+  font-size: 0.77rem;
+  color: #e2f7ee;
+  line-height: 1.42;
+}
+.eat-close {
+  border: none;
+  background: rgba(255, 255, 255, 0.08);
+  color: #cbd5e1;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  font-size: 0.75rem;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.eat-actions {
+  display: grid;
+  grid-template-columns: 1.2fr 1.1fr 0.9fr;
+  gap: 6px;
+}
+.eat-actions .btn { padding: 7px 6px; font-size: 0.74rem; }
+
+/* Race Strip Post-Time & Urgent Indicator */
+.r-pill .r-time {
+  display: block;
+  font-size: 0.62rem;
+  color: #94a3b8;
+  margin-top: 1px;
+}
+.r-pill.active .r-time { color: #fde68a; }
+.r-pill.is-soon { border-color: rgba(250, 204, 21, 0.65); }
+.r-pill.is-urgent { border-color: #f87171; background: rgba(127, 29, 29, 0.32); }

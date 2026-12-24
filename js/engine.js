@@ -1,7 +1,7 @@
 /**
- * 100% Client-Side HKJC Monte Carlo Simulation Engine,
- * Calibrated Market Odds Enricher & Betting Advisor.
- * Runs natively on iPhone/Android browsers in < 10ms per race — zero server needed!
+ * 100% Client-Side HKJC Monte Carlo Simulation Engine (v2.0 Pro),
+ * Calibrated Market Odds Enricher, Adaptive Banker/Boxed-Quinella Advisor & All-Up Parlay Recommender.
+ * Runs natively on iPhone/Android browsers in < 15ms per race — zero server needed!
  */
 
 const STANDARD_TIMES = {
@@ -71,167 +71,479 @@ function formatHkjcOdds(raw) {
   return Math.min(99, Math.round(clamped / 2) * 2);
 }
 
-function estimateMarketStrength(h) {
-  const validOdds = (h.recent_runs || [])
+function isShaTinStraight(race) {
+  return race.venue === "沙田" && race.distance === 1000 && !(race.surface || "").includes("全天候");
+}
+
+function isAwtRace(race) {
+  return Boolean(race.surface && race.surface.includes("全天候"));
+}
+
+function raceClassNum(race) {
+  if (typeof race.class_num === "number") return race.class_num;
+  const s = String(race.race_class || "");
+  if (s.includes("第一班")) return 1;
+  if (s.includes("第二班")) return 2;
+  if (s.includes("第三班")) return 3;
+  if (s.includes("第四班")) return 4;
+  if (s.includes("第五班")) return 5;
+  return 4;
+}
+
+function estimateMarketStrength(h, race) {
+  const runs = h.recent_runs || [];
+  const validOdds = runs
     .slice(0, 3)
     .map((r) => r.odds)
     .filter((o) => o && o > 1.0);
-  let marketBase = 0.14;
+  let marketBase = 0.13;
   if (validOdds.length) {
     const weights = [0.55, 0.30, 0.15].slice(0, validOdds.length);
     const wSum = weights.reduce((a, b) => a + b, 0);
     const avgLog =
       validOdds.reduce((acc, o, i) => acc + Math.log(o) * weights[i], 0) / wSum;
-    marketBase = Math.exp(-0.72 * avgLog);
+    marketBase = Math.exp(-0.70 * avgLog);
   }
 
   let formBoost = 1.0;
-  if (h.recent_runs && h.recent_runs.length) {
-    const lp = h.recent_runs[0].pos;
-    if (lp === 1) formBoost *= 1.55;
-    else if (lp === 2) formBoost *= 1.32;
-    else if (lp === 3) formBoost *= 1.18;
-    else if (lp >= 10) formBoost *= 0.72;
+  if (runs.length) {
+    const r0 = runs[0];
+    if (r0.time_beaten !== null && r0.time_beaten !== undefined) {
+      if (r0.pos === 1) formBoost *= 1.42;
+      else if (r0.time_beaten <= 0.25) formBoost *= 1.36;
+      else if (r0.time_beaten <= 0.55) formBoost *= 1.18;
+      else if (r0.time_beaten >= 1.40) formBoost *= 0.74;
+    } else {
+      if (r0.pos === 1) formBoost *= 1.45;
+      else if (r0.pos === 2) formBoost *= 1.30;
+      else if (r0.pos === 3) formBoost *= 1.16;
+      else if (r0.pos >= 10) formBoost *= 0.74;
+    }
   }
 
-  const jtFactor = 0.78 + (h.jockey_win_rate || 0.06) * 2.2 + (h.trainer_win_rate || 0.08) * 1.4;
-  const drawFactor = h.draw <= 4 ? 1.08 : h.draw <= 8 ? 0.98 : 0.84;
-  const tdFactor = h.trk_dist_wins >= 2 ? 1.18 : h.trk_dist_wins === 1 ? 1.08 : 0.96;
-  const clsFactor = h.class_change === "↓" ? 1.14 : h.class_change === "↑" ? 0.94 : 1.0;
+  const jtFactor = 0.76 + (h.jockey_win_rate || 0.06) * 2.4 + (h.trainer_win_rate || 0.08) * 1.4;
+  let drawFactor = 1.0;
+  if (isShaTinStraight(race)) {
+    drawFactor = h.draw >= 10 ? 1.12 : h.draw >= 6 ? 1.0 : 0.88;
+  } else {
+    drawFactor = h.draw <= 5 ? 1.06 : h.draw <= 9 ? 0.99 : 0.89;
+  }
+  const tdFactor = h.trk_dist_wins >= 2 ? 1.16 : h.trk_dist_wins === 1 ? 1.08 : (h.trk_dist_places >= 2 ? 1.04 : 0.96);
+  const clsFactor = h.class_change === "↓" ? 1.15 : h.class_change === "↑" ? 0.93 : 1.0;
 
   return Math.max(0.015, marketBase * formBoost * jtFactor * drawFactor * tdFactor * clsFactor);
 }
 
-export function enrichMeetingClient(meeting) {
+export function enrichMeetingClient(meeting, oddsTrendsByRace = null) {
+  let liveCount = 0;
+  let demoCount = 0;
   for (const race of meeting.races) {
     const strengths = {};
     let total = 0;
     for (const h of race.horses) {
-      const s = estimateMarketStrength(h);
+      const s = estimateMarketStrength(h, race);
       strengths[h.number] = s;
       total += s;
     }
     const overround = 1.175;
+    const trend = oddsTrendsByRace?.[race.race_no];
+    const hasTrend = Boolean(trend?.hasData && Object.keys(trend.byHorse || {}).length >= 3);
+    if (hasTrend) {
+      if (trend.isDemo) demoCount++;
+      else liveCount++;
+    }
+
     for (const h of race.horses) {
       const imp = (strengths[h.number] / (total || 1)) * overround;
-      h.market_odds = formatHkjcOdds(1.0 / Math.max(0.01, imp));
-      h.odds_source = "模型估算";
+      const estOdds = formatHkjcOdds(1.0 / Math.max(0.01, imp));
+      const hTrend = hasTrend ? trend.byHorse[h.number] : null;
+      if (hTrend && hTrend.cur_win > 1.0) {
+        h.market_odds = hTrend.cur_win;
+        h.open_odds = hTrend.open_win;
+        h.place_odds = hTrend.cur_pla;
+        h.odds_drop_pct = hTrend.drop_pct;
+        h.odds_signal = hTrend.signal;
+        h.odds_signal_type = hTrend.signal_type;
+        h.odds_power_delta = hTrend.power_delta;
+        h.odds_sigma_delta = hTrend.sigma_delta;
+        h.odds_source = trend.isDemo ? "走勢演練" : "HKJC即時";
+      } else {
+        h.market_odds = estOdds;
+        h.open_odds = null;
+        h.place_odds = null;
+        h.odds_drop_pct = 0;
+        h.odds_signal = "";
+        h.odds_signal_type = "flat";
+        h.odds_power_delta = 0;
+        h.odds_sigma_delta = 0;
+        h.odds_source = "模型估算";
+      }
     }
   }
-  meeting.enrichment_status =
-    `手機離線引擎已完成整合：往績、騎練勝率、檔位統計、從化/傷患及 HKJC 盤口校準（場地：${meeting.going || "好地"}）`;
+  const oddsTag =
+    liveCount > 0
+      ? `🟢 已接入 ${liveCount} 場 HKJC 即時賠率及走勢分析`
+      : demoCount > 0
+      ? `🧪 已套用 ${demoCount} 場開盤→臨場賠率走勢演練分析`
+      : `賠率採用盤口校準模型（可點擊抓取馬會即時賠率）`;
+  meeting.enrichment_status = `v3.0 引擎已整合往績締速、場地騎練勝率與賠率走勢｜${oddsTag}`;
   return meeting;
+}
+
+function scoreSingleRun(run, race) {
+  const awt = isAwtRace(race);
+  const targetTrk = awt ? "泥" : race.venue === "跑馬地" ? "谷" : "田";
+
+  // 1. Relevance weight by surface & distance match
+  let surfMult = 1.0;
+  if (run.track) {
+    if (awt) {
+      surfMult = run.track === "泥" ? 1.55 : 0.55;
+    } else {
+      if (run.track === targetTrk) surfMult = 1.15;
+      else if (run.track === "泥") surfMult = 0.60;
+      else surfMult = 0.86;
+    }
+  }
+  let distMult = 1.0;
+  if (run.distance) {
+    const dDiff = Math.abs(run.distance - race.distance);
+    distMult = dDiff <= 50 ? 1.25 : dDiff <= 250 ? 1.0 : dDiff <= 450 ? 0.85 : 0.70;
+  }
+
+  // 2. Performance score combining EXACT time_beaten + field-size normalized rank
+  const fieldSz = Math.max(6, run.field_size || 12);
+  const rankNorm = 1 - (Math.min(fieldSz, run.pos) - 1) / (fieldSz - 1); // 1.0 for 1st, 0.0 for last
+  let rankPts = -4.0 + rankNorm * 12.2; // [-4.0 .. +8.2]
+
+  let tbPts = rankPts;
+  if (run.time_beaten !== null && run.time_beaten !== undefined) {
+    const tb = run.time_beaten;
+    if (run.pos === 1) tbPts = 8.4;
+    else if (tb <= 0.15) tbPts = 7.4;
+    else if (tb <= 0.35) tbPts = 6.0;
+    else if (tb <= 0.60) tbPts = 4.0;
+    else if (tb <= 0.90) tbPts = 1.8;
+    else if (tb <= 1.25) tbPts = -0.5;
+    else if (tb <= 1.75) tbPts = -2.4;
+    else tbPts = -4.2;
+  }
+
+  // Blend 65% time-beaten (most truthful!) + 35% field-normalized rank
+  let pts = tbPts * 0.65 + rankPts * 0.35;
+
+  // 3. Class differential adjustment (running close in a HIGHER class is huge!)
+  const todayCls = raceClassNum(race);
+  if (typeof run.class_num === "number") {
+    const clsDiff = todayCls - run.class_num; // >0 means past run was in HIGHER class!
+    if (clsDiff >= 0.8 && (run.pos <= 6 || (run.time_beaten !== null && run.time_beaten <= 0.85))) {
+      pts += Math.min(3.4, clsDiff * 2.3);
+    } else if (clsDiff <= -0.8 && run.pos <= 3) {
+      // Won/placed in a WEAKER class -> discount slightly
+      pts -= Math.min(2.0, Math.abs(clsDiff) * 1.1);
+    }
+  }
+
+  // 4. Market-backed close run (HKJC smart money confirmation)
+  if (run.odds && run.odds <= 6.5 && (run.pos <= 5 || (run.time_beaten !== null && run.time_beaten <= 0.65))) {
+    pts += 1.4;
+  } else if (run.odds && run.odds >= 45 && run.pos <= 3) {
+    // Huge longshot fluke slightly regressed toward mean
+    pts -= 1.0;
+  }
+
+  return { pts, relWeight: surfMult * distMult };
 }
 
 function computeHorsePower(h, race, avgRating) {
   let score = 65.0;
   const reasons = [];
+  const awt = isAwtRace(race);
+  const runs = h.recent_runs || [];
 
-  score += (h.rating - avgRating) * 0.45;
-  score += (125 - h.weight) * 0.14;
+  // 1. Handicap Efficiency (FIX: do NOT give top-weights a free rating bonus! Rating is already carried as weight)
+  const weightEdge = Math.max(-1.6, Math.min(2.2, (125 - h.weight) * 0.14));
+  score += weightEdge;
   if (h.jockey_allowance <= -7) {
-    score += 1.0;
-    reasons.push("減7磅輕磅着數");
+    score += 1.1;
+    reasons.push(`減${Math.abs(h.jockey_allowance)}磅輕磅着數`);
+  } else if (h.jockey_allowance <= -5) {
+    score += 0.65;
   }
+
+  // Rating drop from recent peak (well-handicapped improver!)
+  const recentRatings = runs.slice(0, 5).map((r) => r.rating).filter((x) => x > 10);
+  if (recentRatings.length) {
+    const peakRtg = Math.max(...recentRatings);
+    const drop = peakRtg - h.rating;
+    if (drop >= 4) {
+      score += Math.min(2.4, drop * 0.32);
+      reasons.push(`評分回落${drop}分有利`);
+    }
+  }
+
+  // Post-win handicap penalty check (last-start winner slapped with +6+ pts often regresses unless dominant)
+  if (runs.length && runs[0].pos === 1 && runs[0].rating && h.rating - runs[0].rating >= 6) {
+    const domKick = runs[0].sectional_edge !== null && runs[0].sectional_edge >= 0.45;
+    if (!domKick) {
+      score -= 1.35;
+    }
+  }
+
   if (h.class_change === "↓") {
-    score += 2.6;
+    score += 2.8;
     reasons.push("降班作戰有利");
   } else if (h.class_change === "↑") {
-    score -= 1.1;
+    score -= 1.2;
     reasons.push("升班考驗");
   }
 
-  const runs = h.recent_runs || [];
+  // 2. Time-Beaten + Surface/Distance/Class-Weighted Recent Form
+  let goodRecentCount = 0;
+  let volatilityPenalty = 0;
   if (runs.length) {
-    const weights = [0.40, 0.26, 0.16, 0.11, 0.07];
-    let formPts = 0, wSum = 0;
-    runs.slice(0, 5).forEach((run, idx) => {
-      const w = weights[idx];
-      wSum += w;
-      let pts = -4.2;
-      if (run.pos === 1) pts = 9.5;
-      else if (run.pos === 2) pts = 6.8;
-      else if (run.pos === 3) pts = 4.6;
-      else if (run.pos === 4) pts = 2.6;
-      else if (run.pos <= 6) pts = 0.5;
-      else if (run.pos <= 9) pts = -2.0;
-      formPts += pts * w;
-    });
-    score += (formPts / Math.max(0.01, wSum)) * 1.15;
-    if (runs[0].pos <= 2) reasons.push(`上仗跑第${runs[0].pos}近況勇銳`);
-    else if (runs.length >= 2 && runs[0].pos <= 4 && runs[1].pos <= 4) reasons.push("近仗走勢準繩");
+    const recencyW = [0.42, 0.26, 0.16, 0.10, 0.06];
+    let weightedPts = 0;
+    let wSum = 0;
+    const runScores = [];
 
-    const l400 = runs.slice(0, 3).map((r) => r.last_400m).filter(Boolean);
-    if (l400.length) {
-      const avg400 = l400.reduce((a, b) => a + b, 0) / l400.length;
-      const base400 = BASE_LAST_400[race.distance] || 23.4;
-      const kick = Math.max(-3.5, Math.min(4.5, (base400 - avg400) * 2.2));
+    runs.slice(0, 5).forEach((run, idx) => {
+      const { pts, relWeight } = scoreSingleRun(run, race);
+      const w = recencyW[idx] * relWeight;
+      weightedPts += pts * w;
+      wSum += w;
+      runScores.push(pts);
+      if (run.pos <= 4 || (run.time_beaten !== null && run.time_beaten <= 0.55)) {
+        goodRecentCount++;
+      }
+    });
+
+    const avgForm = weightedPts / Math.max(0.01, wSum);
+    score += avgForm * 1.25;
+
+    // Consistency bonus (KEY for separating true BANKERS from volatile LEGS!)
+    if (runs.length >= 3 && goodRecentCount >= 3) {
+      score += 2.2;
+      reasons.push(`近${Math.min(5, runs.length)}仗${goodRecentCount}次接近極穩健`);
+    } else if (runs[0].pos <= 2 || (runs[0].time_beaten !== null && runs[0].time_beaten <= 0.25)) {
+      reasons.push(`上仗僅負/跑第${runs[0].pos}狀態勇銳`);
+    } else if (runs.length >= 2 && runs[0].pos <= 4 && runs[1].pos <= 4) {
+      reasons.push("近兩仗走勢準繩");
+    }
+
+    // Measure run-to-run score dispersion for horse-specific Monte Carlo sigma!
+    if (runScores.length >= 2) {
+      const meanS = runScores.reduce((a, b) => a + b, 0) / runScores.length;
+      const variance = runScores.reduce((a, b) => a + (b - meanS) ** 2, 0) / runScores.length;
+      volatilityPenalty = Math.min(2.4, Math.sqrt(variance) * 0.35);
+    }
+
+    // Relative Sectional Kick (Going-Adjusted: race_last_400m - horse_last_400m)
+    const edges = runs.slice(0, 3).map((r) => r.sectional_edge).filter((v) => v !== null && v !== undefined);
+    if (edges.length) {
+      const avgEdge = edges.reduce((a, b) => a + b, 0) / edges.length;
+      const kick = Math.max(-3.0, Math.min(4.0, avgEdge * 3.8));
       score += kick;
-      if (kick >= 1.4) reasons.push("末段締速強橫");
+      if (kick >= 1.3) reasons.push("末段相對締速強橫");
+    } else {
+      const l400 = runs.slice(0, 3).map((r) => r.last_400m).filter(Boolean);
+      if (l400.length) {
+        const avg400 = l400.reduce((a, b) => a + b, 0) / l400.length;
+        const base400 = BASE_LAST_400[race.distance] || 23.4;
+        const kick = Math.max(-3.0, Math.min(3.8, (base400 - avg400) * 2.0));
+        score += kick;
+        if (kick >= 1.3) reasons.push("末段締速強橫");
+      }
+    }
+
+    // Past wide-draw excuse -> inside draw upgrade!
+    if (!isShaTinStraight(race) && runs[0].draw && runs[0].draw >= 10 && h.draw <= 5) {
+      if (runs[0].pos <= 6 || (runs[0].time_beaten !== null && runs[0].time_beaten <= 0.75)) {
+        score += 1.4;
+        reasons.push(`外檔蝕位轉內檔(${h.draw}檔)`);
+      }
+    }
+
+    // Fitness / Freshness cycle
+    const dAgo = runs[0].days_ago;
+    if (dAgo !== null && dAgo !== undefined) {
+      if (dAgo >= 14 && dAgo <= 35) score += 0.65;
+      else if (dAgo > 90) {
+        score -= 1.1;
+        volatilityPenalty += 1.2;
+      }
     }
   } else {
-    score -= 1.5;
-    reasons.push("初出馬潛質待觀察");
+    // First-starter: uncertain -> penalize banker consistency slightly (higher sigma!)
+    score -= 2.0;
+    volatilityPenalty = 2.6;
+    reasons.push("初出馬潛質未明");
   }
 
+  // 3. Track / Distance / Surface Proof (CRITICAL on AWT & specialized distances!)
   if (h.trk_dist_wins >= 2) {
-    score += 4.2;
+    score += awt ? 5.2 : 4.2;
     reasons.push(`同場同程${h.trk_dist_wins}捷專家`);
   } else if (h.trk_dist_wins === 1) {
-    score += 2.4;
+    score += awt ? 3.2 : 2.5;
     reasons.push("曾勝同場同程");
   } else if (h.trk_dist_places >= 2) {
-    score += 1.6;
+    score += awt ? 2.4 : 1.8;
     reasons.push("同程上名穩健");
   } else if (h.track_wins >= 1) {
-    score += 1.1;
-    reasons.push("適應谷草場地");
+    score += awt ? 2.2 : 1.1;
+    const surfLabel = awt ? "泥地跑道" : race.venue === "沙田" ? "沙田草地" : "谷草場地";
+    reasons.push(`適應${surfLabel}`);
+  } else if (awt && h.track_starts === 0) {
+    // Unproven on All Weather Track (dirt)!
+    score -= 1.6;
+    volatilityPenalty += 1.4;
   }
 
+  if ((h.dist_wins || 0) >= 1 && h.trk_dist_wins === 0) {
+    score += 0.9;
+  }
+  if ((h.same_class_wins || 0) >= 1) {
+    score += 0.85;
+  }
+
+  // 4. Jockey-Horse & Jockey-Trainer Synergy + First-Time Gear
+  if ((h.same_jockey_wins || 0) >= 1) {
+    score += 1.45;
+    reasons.push(`${h.jockey}騎過贏馬合拍`);
+  } else if ((h.same_jockey_places || 0) >= 2) {
+    score += 0.75;
+  }
+
+  if ((h.jt_combo_starts || 0) >= 8) {
+    const comboWr = (h.jt_combo_wins || 0) / h.jt_combo_starts;
+    const comboPr = (h.jt_combo_places || 0) / h.jt_combo_starts;
+    if (comboWr >= 0.16) {
+      score += 1.35;
+      reasons.push("騎練黃金組合");
+    } else if (comboPr >= 0.35) {
+      score += 0.75;
+    }
+  }
+
+  const gStr = String(h.gear || "");
+  if (/\bB1\b/.test(gStr)) {
+    score += 1.25;
+    reasons.push("初戴眼罩(B1)留意");
+  } else if (/\b(?:TT1|CP1|P1|XB1|V1)\b/.test(gStr)) {
+    score += 0.75;
+  }
+
+  // 5. Accurate Track-Specific Draw Bias (Bayesian-shrunk C1 + Sha Tin 1000m Straight fix!)
   const ds = (race.draw_stats || []).find((d) => d.draw === h.draw);
-  if (ds) {
-    const edge = Math.max(-3.8, Math.min(3.2, (ds.win_rate - 8.3) * 0.14 + (ds.place_rate - 25.0) * 0.08));
+  const fieldLen = Math.max(8, (race.horses || []).length);
+  const expectedWr = 100 / fieldLen;
+  const expectedPr = 300 / fieldLen;
+
+  if (ds && ds.starts >= 5) {
+    // Shrink small-sample C1 draw rates smoothly toward field average
+    const shrink = ds.starts / (ds.starts + 18);
+    const adjWr = ds.win_rate * shrink + expectedWr * (1 - shrink);
+    const adjPr = ds.place_rate * shrink + expectedPr * (1 - shrink);
+    const edge = Math.max(-3.0, Math.min(2.8, (adjWr - expectedWr) * 0.16 + (adjPr - expectedPr) * 0.08));
     score += edge;
-    if (edge >= 1.2) reasons.push(`${h.draw}檔數據有利`);
-    else if (edge <= -1.6) reasons.push(`排${h.draw}檔外檔吃虧`);
+    if (edge >= 1.1) reasons.push(`${h.draw}檔數據有利`);
+    else if (edge <= -1.4) reasons.push(`排${h.draw}檔檔位吃虧`);
+  } else if (isShaTinStraight(race)) {
+    // Sha Tin 1000m straight: outside stands-side rail (9-14) is a major edge!
+    if (h.draw >= 11) {
+      score += 1.8;
+      reasons.push(`直路賽外檔(${h.draw}檔)佔優`);
+    } else if (h.draw >= 8) {
+      score += 0.8;
+    } else if (h.draw <= 4) {
+      score -= 1.3;
+      reasons.push(`直路賽內檔(${h.draw}檔)吃虧`);
+    }
   } else {
-    if (h.draw <= 4) score += 1.2;
-    else if (h.draw >= 11) score -= 1.8;
+    if (h.draw <= 4) score += 1.1;
+    else if (h.draw >= 11) score -= 1.5;
   }
 
-  const jScore = Math.max(-2.5, Math.min(5.5, (h.jockey_win_rate - 0.07) * 28 + (h.jockey_place_rate - 0.22) * 8));
+  // 6. Venue/Surface-Specific Jockey & Trainer Power + 30-Day Hot Streak
+  const jScore = Math.max(-2.5, Math.min(5.5, (h.jockey_win_rate - 0.07) * 28 + (h.jockey_place_rate - 0.22) * 9));
   const tScore = Math.max(-2.0, Math.min(3.5, (h.trainer_win_rate - 0.08) * 20 + (h.trainer_place_rate - 0.23) * 6));
-  score += jScore + tScore;
-  if (h.jockey_win_rate >= 0.12) reasons.push(`${h.jockey}手風順`);
+  let hotForm = 0;
+  if (typeof h.jockey_recent30_rate === "number") {
+    hotForm += Math.max(-0.9, Math.min(1.5, (h.jockey_recent30_rate - h.jockey_win_rate) * 9));
+  }
+  if (typeof h.trainer_recent30_rate === "number") {
+    hotForm += Math.max(-0.6, Math.min(1.1, (h.trainer_recent30_rate - h.trainer_win_rate) * 7));
+  }
+  score += jScore + tScore + hotForm;
+  if (h.jockey_win_rate >= 0.13) reasons.push(`${h.jockey}此場地手風順`);
 
+  // 7. Pace Scenario Fit
   const pace = race.pace_forecast || "中等";
   if (pace === "快" || pace === "中等偏快") {
     if (h.running_style === "後上") {
-      score += 1.6;
+      score += 1.5;
       reasons.push("快步速利後上");
-    } else if (h.running_style === "居中") score += 0.9;
-    else if (h.running_style === "領放") score -= 1.2;
+    } else if (h.running_style === "居中") score += 0.8;
+    else if (h.running_style === "領放") score -= 1.1;
   } else if (pace === "慢" || pace === "中等偏慢") {
     if (h.running_style === "領放" || h.running_style === "前置") {
-      score += 1.8;
+      score += 1.6;
       reasons.push("慢步速佔先機");
-    } else if (h.running_style === "後上") score -= 1.3;
+    } else if (h.running_style === "後上") score -= 1.2;
   }
 
-  if (h.conghua_trained) score += 0.75;
+  // 8. Conghua & Veterinary Health Flags
+  if (h.conghua_trained) score += 0.7;
   if (h.vet_flag) {
-    if (h.vet_flag.includes("流鼻血") || h.vet_flag.includes("喘鳴")) {
-      score -= 2.4;
-      reasons.push("曾有健康紀錄");
-    } else if (h.vet_flag.includes("心律不正") || h.vet_flag.includes("韌帶")) {
-      score -= 1.4;
+    if (h.vet_flag.includes("流鼻血") || h.vet_flag.includes("大量血液") || h.vet_flag.includes("喘鳴")) {
+      score -= 2.8;
+      volatilityPenalty += 1.6;
+      reasons.push("曾有氣管/健康紀錄");
+    } else if (h.vet_flag.includes("不良於行") || h.vet_flag.includes("受傷") || h.vet_flag.includes("心律")) {
+      score -= 1.8;
+      volatilityPenalty += 1.0;
+    } else if (h.vet_flag.includes("表現難以接受") || h.vet_flag.includes("並無出賽")) {
+      score -= 1.5;
+      volatilityPenalty += 1.4;
     }
   }
+
+  // 9. Live HKJC Market Wisdom Blend & Opening-to-Post-Time Smart-Money Odds Trend (v3.0!)
+  let oddsSigmaDelta = 0;
+  if (h.odds_source === "HKJC即時" || h.odds_source === "走勢演練") {
+    const invSum = (race.horses || []).reduce(
+      (acc, x) => acc + (x.market_odds > 1 ? 1 / x.market_odds : 0.05),
+      0
+    );
+    const nHorses = Math.max(4, (race.horses || []).length);
+    const pMkt = (1 / Math.max(1.2, h.market_odds)) / Math.max(0.01, invSum);
+    const mktWisdom = Math.max(-2.6, Math.min(3.2, Math.log(Math.max(0.05, pMkt * nHorses)) * 2.0));
+    score += mktWisdom;
+
+    if (typeof h.odds_power_delta === "number" && h.odds_power_delta !== 0) {
+      score += h.odds_power_delta;
+    }
+    if (typeof h.odds_sigma_delta === "number") {
+      oddsSigmaDelta = h.odds_sigma_delta;
+    }
+    if (h.odds_signal && h.odds_signal !== "平穩") {
+      const moveNote =
+        h.open_odds && h.open_odds !== h.market_odds
+          ? `${h.odds_signal}(${h.open_odds}→${h.market_odds}x)`
+          : h.odds_signal;
+      reasons.unshift(moveNote);
+    }
+  }
+
+  // Horse-specific consistency sigma (consistent backed bankers ~7.6, erratic/drifting horses ~13.0)
+  const baseSigma = 9.4 - Math.min(1.4, goodRecentCount * 0.35) + volatilityPenalty + oddsSigmaDelta;
+  const horseSigma = Math.max(7.4, Math.min(13.2, Math.round(baseSigma * 100) / 100));
 
   const comment = reasons.length
     ? reasons.slice(0, 3).join("；")
     : `${h.running_style}跑法，評分${h.rating}分具競爭力`;
-  return { score: Math.round(score * 100) / 100, comment };
+  return { score: Math.round(score * 100) / 100, sigma: horseSigma, comment };
 }
 
 function roundStake(amt, min = 10) {
@@ -239,91 +551,372 @@ function roundStake(amt, min = 10) {
   return Math.max(min, Math.round(amt / 10) * 10);
 }
 
-function buildTickets(standings, pairQ, numSim, bankrollPerRace) {
-  if (standings.length < 4) return [];
+function classifyRaceBetMode(race, standings) {
+  if (!standings || standings.length < 4) {
+    return {
+      mode: "banker",
+      tag: "🎯 有膽膽拖",
+      title: "級數超班・有膽（膽拖＋保險）",
+      reason: "出馬較少，可主力用重心膽拖腳。",
+    };
+  }
+  const byRel = [...standings].sort(
+    (a, b) => (b.place_prob * 0.58 + b.q_prob * 0.42) - (a.place_prob * 0.58 + a.q_prob * 0.42)
+  );
   const [top1, top2, top3, top4] = standings;
-  const valCand = [...standings.slice(0, 7)]
-    .filter((s) => s.place_prob >= 20)
-    .sort((a, b) => b.ev - a.ev)[0] || top2;
-  const darkHorse = [...standings.slice(1, 8)]
-    .filter((s) => s.market_odds >= 10 && s.place_prob >= 18)
-    .sort((a, b) => b.ev - a.ev)[0] || top4;
+  const banker = byRel[0];
+  const clsNum = raceClassNum(race);
+  const isLowerClass = clsNum >= 4; // 四、五班賽較易爆冷混戰
+  const isFastPace = race.pace_forecast === "快" || race.pace_forecast === "中等偏快";
+  const winGap = Math.round((top1.win_prob - top2.win_prob) * 10) / 10;
+  const top13Span = Math.round((top1.win_prob - top3.win_prob) * 10) / 10;
+  const fieldSize = standings.length;
+
+  // 1. 「有膽（膽拖）」：明顯級數超班或形勢極佳（且主膽無出現大幅回飛！）
+  const bankerDrifting = banker.odds_signal_type === "cold" || (banker.odds_drop_pct || 0) <= -30;
+  const isSuperBanker =
+    !bankerDrifting &&
+    ((top1.win_prob >= 28.0 && banker.place_prob >= 58.0 && winGap >= 7.0) ||
+      (!isLowerClass && !isFastPace && banker.place_prob >= 56.0 && winGap >= 5.5) ||
+      (top1.win_prob >= 34.0 && banker.place_prob >= 62.0));
+
+  if (isSuperBanker) {
+    const steamNote =
+      banker.odds_signal_type === "hot" || banker.odds_signal_type === "warm"
+        ? `兼獲資金落飛支持（${banker.odds_signal}），`
+        : "";
+    return {
+      mode: "banker",
+      tag: "🎯 有膽膽拖",
+      title: "級數超班／形勢極佳・主力有膽（膽拖＋腳保險）",
+      reason: `${banker.number}號「${banker.name_zh}」優勢明顯（勝率 ${top1.win_prob}%、上名率 ${banker.place_prob}%，拋離次選 ${winGap}%），${steamNote}適合買大啲主膽拖半冷腳，再小注買腳互串做保險。`,
+    };
+  }
+
+  // 2. 「冇膽（3–4 駒互串複式）」：四五班混戰、步速難測、實力相若或主熱門大幅回飛
+  const isChaoticBox =
+    banker.place_prob < 48.0 ||
+    (bankerDrifting && top1.win_prob < 28.0) ||
+    (isLowerClass && top1.win_prob < 23.0 && winGap < 6.0) ||
+    (isFastPace && top1.win_prob < 24.0 && top13Span < 11.0) ||
+    (fieldSize >= 14 && top1.win_prob < 21.5 && winGap < 5.0);
+
+  if (isChaoticBox) {
+    const whyParts = [];
+    if (bankerDrifting) whyParts.push(`主熱門 ${banker.number}號大幅回飛（${banker.open_odds}→${banker.market_odds}x）`);
+    if (isLowerClass) whyParts.push(`${race.race_class || "四/五班"}易現混戰`);
+    if (isFastPace) whyParts.push(`步速${race.pace_forecast}變數大`);
+    if (winGap < 5.5) whyParts.push(`前四實力相若（頭次選僅差 ${winGap}%）`);
+    if (!whyParts.length) whyParts.push(`無單一馬匹穩包三甲（最高上名率 ${banker.place_prob}%）`);
+    return {
+      mode: "box",
+      tag: "⚔️ 冇膽互串",
+      title: "混戰場・冇膽（4 駒複式互串搏冷）",
+      reason: `${whyParts.join("、")}，唔好硬買單膽！改用 4 駒（兼顧值搏半冷）複式互串，唔怕熱門走樣而輸晒。`,
+    };
+  }
+
+  // 3. 「進階折衷玩法」：兩強並立／雙膽・3 駒互串（3 注）＋主膽拖半冷＋腳互串保險
+  return {
+    mode: "hybrid",
+    tag: "⚖️ 折衷雙膽",
+    title: "進階折衷・3 駒互串（3注）＋主膽拖半冷＋腳保險",
+    reason: `前兩三駒（${byRel[0].number}、${byRel[1].number}、${byRel[2].number}號）心水較重但仍怕單膽走樣，採用「3 駒互串（僅 3 注）」配「主膽拖半冷＋其餘腳小注互串保險」最平衡！`,
+  };
+}
+
+export function buildTicketsForMode(standings, pairQ, numSim, bankrollPerRace, race, modeOverride = "auto") {
+  const autoInfo = classifyRaceBetMode(race, standings);
+  if (!standings || standings.length < 4) {
+    return { tickets: [], modeInfo: autoInfo, activeMode: autoInfo.mode, banker: standings?.[0] || null };
+  }
+
+  const activeMode =
+    ["banker", "hybrid", "box"].includes(modeOverride) ? modeOverride : autoInfo.mode;
+
+  const modeMetaMap = {
+    banker: {
+      mode: "banker",
+      tag: "🎯 有膽膽拖",
+      title: "級數超班・有膽（膽拖＋防走膽腳保險）",
+    },
+    hybrid: {
+      mode: "hybrid",
+      tag: "⚖️ 折衷雙膽",
+      title: "進階折衷・3 駒互串（3注）＋主膽拖半冷＋腳保險",
+    },
+    box: {
+      mode: "box",
+      tag: "⚔️ 冇膽互串",
+      title: "混戰場・冇膽（4 駒複式互串防走膽）",
+    },
+  };
+  const modeInfo = {
+    ...modeMetaMap[activeMode],
+    auto_mode: autoInfo.mode,
+    reason:
+      activeMode === autoInfo.mode
+        ? autoInfo.reason
+        : `已手動切換至「${modeMetaMap[activeMode].tag}」模式（模型原建議：${autoInfo.tag}）。`,
+  };
+
+  const byRel = [...standings].sort(
+    (a, b) => (b.place_prob * 0.58 + b.q_prob * 0.42) - (a.place_prob * 0.58 + a.q_prob * 0.42)
+  );
+  const byPlace = [...standings].sort((a, b) => b.place_prob - a.place_prob || b.q_prob - a.q_prob);
+
+  const [top1, top2, top3, top4] = standings;
+  const banker = byRel[0];
+  const coBanker = byRel[1];
+  const bestPlace = byPlace[0];
+
+  // Best value/dark horse for semi-longshot legs (半冷腳)
+  const darkHorse =
+    [...standings.slice(1, 9)]
+      .filter((s) => s.number !== banker.number && s.market_odds >= 7.5 && s.place_prob >= 18)
+      .sort((a, b) => b.ev - a.ev || b.place_prob - a.place_prob)[0] || byRel[3];
+
+  const secondDark =
+    [...standings.slice(2, 10)]
+      .filter((s) => s.number !== banker.number && s.number !== darkHorse.number && s.market_odds >= 7.0 && s.place_prob >= 16)
+      .sort((a, b) => b.ev - a.ev || b.place_prob - a.place_prob)[0] || byRel[2];
+
+  // Build 3 legs for banker (2 core legs + 1 value/dark horse!)
+  const legs3 = [
+    ...new Set([
+      ...byRel.filter((s) => s.number !== banker.number).slice(0, 2).map((s) => s.number),
+      darkHorse.number,
+      ...byRel.filter((s) => s.number !== banker.number).slice(2, 4).map((s) => s.number),
+    ]),
+  ].slice(0, 3);
+
+  // Build 3-horse box (top 3 core contenders — only 3 bets!)
+  const box3Nums = byRel.slice(0, 3).map((s) => s.number);
+
+  // Build 4-horse box (top 2-3 core + 1-2 value/dark horses — 6 bets!)
+  const box4Nums = [
+    ...new Set([
+      byRel[0].number,
+      byRel[1].number,
+      byRel[2].number,
+      darkHorse.number,
+      byRel[3].number,
+    ]),
+  ].slice(0, 4);
 
   let bestQProb = 0.08;
-  for (const cnt of Object.values(pairQ)) {
-    const p = cnt / Math.max(1, numSim);
+  for (const cnt of Object.values(pairQ || {})) {
+    const p = cnt / Math.max(1, numSim || 800);
     if (p > bestQProb) bestQProb = p;
   }
 
   const unit = Math.max(10, bankrollPerRace / 10);
-  const winPick = top1.ev >= -0.05 ? top1 : valCand;
-  const plaPick = darkHorse.ev >= 0.15 && darkHorse.place_prob >= 28 ? darkHorse : top1;
-  const plaEv = Math.round(((plaPick.place_prob / 100) * Math.max(1.3, plaPick.market_odds * 0.30) - 1) * 1000) / 1000;
-
-  const legsQ = [top2, top3, top4].map((s) => s.number).filter((n) => n !== top1.number).slice(0, 3);
+  const winPick =
+    top2.win_prob >= top1.win_prob - 3.0 && top2.ev > top1.ev + 0.12 ? top2 : top1;
+  const plaPick = bestPlace;
+  const plaEv =
+    Math.round(((plaPick.place_prob / 100) * Math.max(1.25, 1 + (plaPick.market_odds - 1) * 0.24) - 1) * 1000) / 1000;
   const qEv = Math.round((bestQProb * Math.max(4.5, top1.market_odds * top2.market_odds * 0.38) - 1) * 1000) / 1000;
+  const qplEv = Math.round(((bestPlace.place_prob / 100) * (byPlace[1].place_prob / 100) * 4.5 - 1) * 1000) / 1000;
+  const tceEv = Math.round(Math.max(0.05, (top1.win_prob / 100) * 1.6 - 0.10) * 1000) / 1000;
 
-  const qplLegs = [...new Set([top2.number, top3.number, darkHorse.number].filter((n) => n !== top1.number))].slice(0, 3);
-  const qplEv = Math.round(((top1.place_prob / 100) * (top2.place_prob / 100) * 4.8 - 1) * 1000) / 1000;
-  const tceEv = Math.round(Math.max(0.05, (top1.win_prob / 100) * 1.6 - 0.12) * 1000) / 1000;
+  let tickets = [];
 
-  return [
-    {
-      pool: "獨贏 WIN",
-      selection: `${winPick.number}號 ${winPick.name_zh}`,
-      horses: [winPick.number],
-      confidence: winPick.win_prob >= 22 ? "高" : "中",
-      expected_ev: winPick.ev,
-      stake_conservative: roundStake(unit * 1.5),
-      stake_balanced: roundStake(unit * 2.5),
-      stake_aggressive: roundStake(unit * 4.0),
-      rationale: `模擬勝率 ${winPick.win_prob}%（合理賠率 ${winPick.fair_odds} 倍 vs 盤口 ${winPick.market_odds} 倍），EV ${winPick.ev >= 0 ? "+" : ""}${(winPick.ev * 100).toFixed(1)}%。`,
-    },
-    {
-      pool: "位置 PLA",
-      selection: `${plaPick.number}號 ${plaPick.name_zh}`,
-      horses: [plaPick.number],
-      confidence: plaPick.place_prob >= 45 ? "高" : "中",
-      expected_ev: plaEv,
-      stake_conservative: roundStake(unit * 3.0),
-      stake_balanced: roundStake(unit * 2.5),
-      stake_aggressive: roundStake(unit * 1.5),
-      rationale: `模擬三甲上名率達 ${plaPick.place_prob}%，屬於本場最穩陣嘅入圍膽材。`,
-    },
-    {
-      pool: "連贏 QIN",
-      selection: `${top1.number}號 ${top1.name_zh} 膽拖 ${legsQ.join(", ")} 號（3注）`,
-      horses: [top1.number, ...legsQ],
-      confidence: top1.q_prob >= 36 ? "高" : "中",
-      expected_ev: qEv,
-      stake_conservative: roundStake(unit * 1.0) * 3,
-      stake_balanced: roundStake(unit * 2.0) * 3,
-      stake_aggressive: roundStake(unit * 3.0) * 3,
-      rationale: `以 ${top1.number}號做重心膽（入Q率 ${top1.q_prob}%），拖次選 ${legsQ.join(", ")} 號覆蓋主要劇本。`,
-    },
-    {
-      pool: "位置Q QPL",
-      selection: `${top1.number}號 膽拖 ${qplLegs.join(", ")} 號（${qplLegs.length}注）`,
-      horses: [top1.number, ...qplLegs],
-      confidence: "高",
-      expected_ev: qplEv,
-      stake_conservative: roundStake(unit * 1.5) * qplLegs.length,
-      stake_balanced: roundStake(unit * 1.5) * qplLegs.length,
-      stake_aggressive: roundStake(unit * 1.0) * qplLegs.length,
-      rationale: `容錯率高，兼顧半冷/黑馬 ${darkHorse.number}號 ${darkHorse.name_zh}（盤口 ${darkHorse.market_odds} 倍）爆入三甲。`,
-    },
-    {
-      pool: "三重彩 TCE",
-      selection: `${top1.number}號 單膽複式拖 ${legsQ.join(", ")} 號（6注）`,
-      horses: [top1.number, ...legsQ],
-      confidence: "搏冷",
-      expected_ev: tceEv,
-      stake_conservative: 0,
-      stake_balanced: 60,
-      stake_aggressive: roundStake(Math.max(20, unit)) * 6,
-      rationale: `刀仔鋸大樹策略：睇好 ${top1.number}號勝出，配 ${legsQ.join(", ")} 號爭亞季軍。`,
-    },
-  ];
+  if (activeMode === "banker") {
+    // 模式 1：級數超班／形勢極佳 -> 買大啲主膽拖半冷腳 + 小注「其餘腳互串」做防走膽保險！
+    tickets = [
+      {
+        pool: "獨贏 WIN（主攻）",
+        selection: `${winPick.number}號 ${winPick.name_zh}`,
+        horses: [winPick.number],
+        confidence: "高",
+        expected_ev: winPick.ev,
+        stake_conservative: roundStake(unit * 2.0),
+        stake_balanced: roundStake(unit * 3.0),
+        stake_aggressive: roundStake(unit * 4.5),
+        rationale: `本場級數／形勢明顯佔優，模擬勝率 ${winPick.win_prob}%（盤口 ${winPick.market_odds} 倍），主力出擊。`,
+      },
+      {
+        pool: "位置 PLA（穩膽）",
+        selection: `${plaPick.number}號 ${plaPick.name_zh}`,
+        horses: [plaPick.number],
+        confidence: "高",
+        expected_ev: plaEv,
+        stake_conservative: roundStake(unit * 3.0),
+        stake_balanced: roundStake(unit * 2.5),
+        stake_aggressive: roundStake(unit * 1.5),
+        rationale: `全場最高三甲上名率（${plaPick.place_prob}%），屬於最穩陣重心膽材。`,
+      },
+      {
+        pool: "連贏 QIN（主力膽拖）",
+        selection: `${banker.number}號 ${banker.name_zh} 穩膽拖 ${legs3.join(", ")} 號（3注）`,
+        horses: [banker.number, ...legs3],
+        confidence: "高",
+        expected_ev: qEv,
+        stake_conservative: roundStake(unit * 1.5) * 3,
+        stake_balanced: roundStake(unit * 2.5) * 3,
+        stake_aggressive: roundStake(unit * 3.5) * 3,
+        rationale: `買大啲重心膽 ${banker.number}號（入Q率 ${banker.q_prob}%），拖次選及半冷腳 ${darkHorse.number}號「${darkHorse.name_zh}」（${darkHorse.market_odds}倍）。`,
+      },
+      {
+        pool: "位置Q QPL（膽拖）",
+        selection: `${bestPlace.number}號 ${bestPlace.name_zh} 膽拖 ${legs3.join(", ")} 號（3注）`,
+        horses: [bestPlace.number, ...legs3],
+        confidence: "高",
+        expected_ev: qplEv,
+        stake_conservative: roundStake(unit * 1.5) * 3,
+        stake_balanced: roundStake(unit * 1.5) * 3,
+        stake_aggressive: roundStake(unit * 1.0) * 3,
+        rationale: `上名穩膽 ${bestPlace.number}號（${bestPlace.place_prob}%）配半冷腳，容錯率高。`,
+      },
+      {
+        pool: "🛡️ 防走膽保險（腳互串）",
+        selection: `${legs3.join(", ")} 號 其餘 3 腳位置Q／連贏互串（3注小注）`,
+        horses: legs3,
+        confidence: "保險防走膽",
+        expected_ev: Math.max(0.02, qplEv * 0.7),
+        stake_conservative: 30,
+        stake_balanced: 30,
+        stake_aggressive: roundStake(unit * 0.8) * 3,
+        rationale: `「保險飛」策略：用少少注碼互串其餘 3 隻腳（${legs3.join(", ")}號），萬一隻熱門膽走樣、兩隻腳包辦前名都唔會全軍覆沒！`,
+      },
+      {
+        pool: "三重彩 TCE",
+        selection: `${banker.number}號 單膽複式拖 ${legs3.join(", ")} 號（6注）`,
+        horses: [banker.number, ...legs3],
+        confidence: "搏冷",
+        expected_ev: tceEv,
+        stake_conservative: 0,
+        stake_balanced: 60,
+        stake_aggressive: roundStake(Math.max(20, unit)) * 6,
+        rationale: `看好穩膽 ${banker.number}號勝出，配 ${legs3.join(", ")} 號爭亞季軍。`,
+      },
+    ];
+  } else if (activeMode === "hybrid") {
+    // 模式 2：進階折衷玩法 -> 「3 駒互串（只係 3 注）」＋「主膽拖半冷腳」＋「腳互串保險」＋「雙膽三重彩」！
+    tickets = [
+      {
+        pool: "獨贏 WIN（適度注碼）",
+        selection: `${winPick.number}號 ${winPick.name_zh}`,
+        horses: [winPick.number],
+        confidence: "中",
+        expected_ev: winPick.ev,
+        stake_conservative: roundStake(unit * 1.0),
+        stake_balanced: roundStake(unit * 2.0),
+        stake_aggressive: roundStake(unit * 3.0),
+        rationale: `兩三駒實力較近，首選 ${winPick.number}號勝率 ${winPick.win_prob}%（盤口 ${winPick.market_odds} 倍），獨贏注碼適度控制。`,
+      },
+      {
+        pool: "連贏 QIN（3駒互串・僅3注）",
+        selection: `${box3Nums.join(", ")} 號 三駒互串複式（3注）`,
+        horses: box3Nums,
+        confidence: "高（進階折衷）",
+        expected_ev: qEv,
+        stake_conservative: roundStake(unit * 1.5) * 3,
+        stake_balanced: roundStake(unit * 2.5) * 3,
+        stake_aggressive: roundStake(unit * 3.5) * 3,
+        rationale: `兩隻心水（${byRel[0].number}、${byRel[1].number}號）特別重但怕單膽唔穩？用「3 隻互串」只係 3 注，注碼夠集中又唔怕任何一隻走樣！`,
+      },
+      {
+        pool: "位置Q QPL（主膽買大拖半冷）",
+        selection: `${bestPlace.number}號 ${bestPlace.name_zh} 膽拖 ${legs3.join(", ")} 號（3注）`,
+        horses: [bestPlace.number, ...legs3],
+        confidence: "高",
+        expected_ev: qplEv,
+        stake_conservative: roundStake(unit * 1.5) * 3,
+        stake_balanced: roundStake(unit * 2.0) * 3,
+        stake_aggressive: roundStake(unit * 2.0) * 3,
+        rationale: `喺有膽基礎上，以最高上名率 ${bestPlace.number}號（${bestPlace.place_prob}%）買大啲拖半冷腳 ${darkHorse.number}號（${darkHorse.market_odds}倍）。`,
+      },
+      {
+        pool: "🛡️ 防走膽保險（腳互串）",
+        selection: `${legs3.join(", ")} 號 其餘 3 腳位置Q互串（3注小注）`,
+        horses: legs3,
+        confidence: "保險防走膽",
+        expected_ev: Math.max(0.04, qplEv * 0.8),
+        stake_conservative: 30,
+        stake_balanced: 30,
+        stake_aggressive: roundStake(unit * 1.0) * 3,
+        rationale: `折衷保險機制：用小注買其餘 3 隻腳（${legs3.join(", ")}號）互串，即使主膽失準、「中腳唔中膽」依然有保險派彩回本！`,
+      },
+      {
+        pool: "三重彩 TCE（雙膽複式）",
+        selection: `${banker.number}, ${coBanker.number}號 雙膽拖 ${box4Nums.filter((n) => n !== banker.number && n !== coBanker.number).join(", ")} 號（12注）`,
+        horses: box4Nums,
+        confidence: "搏冷",
+        expected_ev: tceEv,
+        stake_conservative: 0,
+        stake_balanced: 60,
+        stake_aggressive: 120,
+        rationale: `雙膽折衷策略：只要 ${banker.number}、${coBanker.number} 號同入三甲再配一隻半冷腳即中三重彩。`,
+      },
+    ];
+  } else {
+    // 模式 3：混戰場（四/五班賽、步速難測、無穩膽）-> 冇膽 4 駒複式互串（兼顧 1-2 隻值搏半冷）！
+    const darkNote =
+      secondDark && secondDark.number !== darkHorse.number
+        ? `${darkHorse.number}號（${darkHorse.market_odds}倍）`
+        : `${darkHorse.number}號（${darkHorse.market_odds}倍）`;
+    tickets = [
+      {
+        pool: "位置 PLA（小注保底）",
+        selection: `${plaPick.number}號 ${plaPick.name_zh}`,
+        horses: [plaPick.number],
+        confidence: "中",
+        expected_ev: plaEv,
+        stake_conservative: roundStake(unit * 2.0),
+        stake_balanced: roundStake(unit * 1.5),
+        stake_aggressive: roundStake(unit * 1.0),
+        rationale: `混戰場次減低獨贏風險，先以全場最高上名率 ${plaPick.number}號（${plaPick.place_prob}%）小注位置保底。`,
+      },
+      {
+        pool: "連贏 QIN（冇膽・4駒複式）",
+        selection: `${box4Nums.join(", ")} 號 四駒複式互串（6注）`,
+        horses: box4Nums,
+        confidence: "中（混戰防走膽）",
+        expected_ev: qEv,
+        stake_conservative: roundStake(unit * 0.6) * 6,
+        stake_balanced: roundStake(unit * 1.0) * 6,
+        stake_aggressive: roundStake(unit * 1.5) * 6,
+        rationale: `混戰場冇一隻敢包穩入三甲，用 4 駒互串複式（包含半冷 ${darkNote}），任何兩隻包辦頭二名即中，唔怕熱門膽走樣輸晒！`,
+      },
+      {
+        pool: "位置Q QPL（冇膽・4駒複式）",
+        selection: `${box4Nums.join(", ")} 號 四駒位置Q互串（6注）`,
+        horses: box4Nums,
+        confidence: "高（高容錯搏冷）",
+        expected_ev: qplEv,
+        stake_conservative: roundStake(unit * 1.0) * 6,
+        stake_balanced: roundStake(unit * 1.2) * 6,
+        stake_aggressive: roundStake(unit * 1.5) * 6,
+        rationale: `四駒中任何兩駒入三甲即收錢！最適合四、五班混戰搏冷馬，徹底杜絕「中腳唔中膽」。`,
+      },
+      {
+        pool: "獨贏 WIN（冷搏小注）",
+        selection: `${darkHorse.ev > winPick.ev + 0.15 && darkHorse.place_prob >= 25 ? darkHorse.number : winPick.number}號 ${darkHorse.ev > winPick.ev + 0.15 && darkHorse.place_prob >= 25 ? darkHorse.name_zh : winPick.name_zh}`,
+        horses: [darkHorse.ev > winPick.ev + 0.15 && darkHorse.place_prob >= 25 ? darkHorse.number : winPick.number],
+        confidence: "搏冷",
+        expected_ev: winPick.ev,
+        stake_conservative: 0,
+        stake_balanced: roundStake(unit * 1.0),
+        stake_aggressive: roundStake(unit * 2.0),
+        rationale: `混戰場次獨贏僅作小注冷搏，主力資金集中喺上面 4 駒互串複式。`,
+      },
+      {
+        pool: "三重彩 TCE（4駒複式小額）",
+        selection: `${box4Nums.join(", ")} 號 雙膽／四駒互串覆蓋（12注）`,
+        horses: box4Nums,
+        confidence: "搏冷",
+        expected_ev: tceEv,
+        stake_conservative: 0,
+        stake_balanced: 60,
+        stake_aggressive: 120,
+        rationale: `混戰三重彩分注覆蓋前四心水（每注小額），博冷門爆出高派彩。`,
+      },
+    ];
+  }
+
+  return { tickets, modeInfo, activeMode, banker };
 }
 
 function generateReplayFrames(race, finishOrder, finishGaps, seed) {
@@ -464,16 +1057,23 @@ function generateReplayFrames(race, finishOrder, finishGaps, seed) {
 }
 
 export function simulateRaceClient(race, { numSimulations = 800, bankrollPerRace = 200, scenarioSeed = null } = {}) {
-  const baseSeed = 20261216 + race.race_no * 137;
+  let nameHash = 0;
+  const seedStr = `${race.venue || ""}|${race.race_name_zh || ""}|${race.distance || 1200}|${race.horses?.length || 0}`;
+  for (let c = 0; c < seedStr.length; c++) {
+    nameHash = (nameHash * 31 + seedStr.charCodeAt(c)) >>> 0;
+  }
+  const baseSeed = (20261222 + race.race_no * 137 + (nameHash % 100000)) >>> 0;
   const rng = makeRng(baseSeed);
   const horses = race.horses || [];
   const avgRating = horses.reduce((a, h) => a + h.rating, 0) / Math.max(1, horses.length);
 
   const powerMap = {};
+  const sigmaMap = {};
   const commentMap = {};
   for (const h of horses) {
     const res = computeHorsePower(h, race, avgRating);
     powerMap[h.number] = res.score;
+    sigmaMap[h.number] = res.sigma;
     commentMap[h.number] = res.comment;
   }
 
@@ -485,14 +1085,18 @@ export function simulateRaceClient(race, { numSimulations = 800, bankrollPerRace
     top4[h.number] = 0;
   }
 
+  const straight1000 = isShaTinStraight(race);
+  const wideDrawThreshold = race.venue === "沙田" && race.distance >= 1400 ? 12 : 10;
+
   const sampledRuns = [];
   for (let i = 0; i < numSimulations; i++) {
-    const paceShock = rng.gauss(0, 1.35);
+    const paceShock = rng.gauss(0, 1.4);
     const perf = horses.map((h) => {
-      const sens = h.running_style === "領放" ? -0.85 : h.running_style === "前置" ? -0.35 : h.running_style === "居中" ? 0.35 : 0.90;
-      const noise = rng.gauss(0, 10.5);
-      const trouble = h.running_style === "後上" && rng.random() < 0.14 ? -2.8 : 0;
-      const wide = h.draw >= 10 && rng.random() < 0.25 ? -2.0 : 0;
+      const sens =
+        h.running_style === "領放" ? -0.85 : h.running_style === "前置" ? -0.35 : h.running_style === "居中" ? 0.35 : 0.90;
+      const noise = rng.gauss(0, sigmaMap[h.number] || 9.8);
+      const trouble = h.running_style === "後上" && rng.random() < 0.13 ? -2.6 : 0;
+      const wide = !straight1000 && h.draw >= wideDrawThreshold && rng.random() < 0.22 ? -1.8 : 0;
       return { val: powerMap[h.number] + paceShock * sens + noise + trouble + wide, num: h.number };
     });
 
@@ -532,11 +1136,17 @@ export function simulateRaceClient(race, { numSimulations = 800, bankrollPerRace
       trainer: h.trainer,
       weight: h.weight,
       rating: h.rating,
+      gear: h.gear || "",
       running_style: h.running_style,
       silk_primary: h.silk_primary,
       silk_secondary: h.silk_secondary,
       silk_pattern: h.silk_pattern,
       market_odds: h.market_odds,
+      open_odds: h.open_odds || null,
+      place_odds: h.place_odds || null,
+      odds_drop_pct: h.odds_drop_pct || 0,
+      odds_signal: h.odds_signal || "",
+      odds_signal_type: h.odds_signal_type || "flat",
       odds_source: h.odds_source,
       power_score: powerMap[h.number],
       win_prob: Math.round(wp * 1000) / 10,
@@ -579,20 +1189,35 @@ export function simulateRaceClient(race, { numSimulations = 800, bankrollPerRace
   }
 
   const { duration, frames, replayFinish } = generateReplayFrames(race, repRun.order, repRun.gaps, replaySeed);
-  const tickets = buildTickets(standings, pairQ, numSimulations, bankrollPerRace);
-  const top1 = standings[0], top2 = standings[1], top3 = standings[2];
-  const dark = standings.slice(1, 8).find((s) => s.tag === "冷門黑馬" || s.tag === "半冷值搏") || top3;
-  const summary_zh = `第${race.race_no}場（${race.race_class} ${race.distance}米，步速：${race.pace_forecast}）：模擬以 ${top1.number}號「${top1.name_zh}」評分最高（勝率 ${top1.win_prob}%、上名率 ${top1.place_prob}%），對手留意 ${top2.number}號「${top2.name_zh}」及 ${top3.number}號「${top3.name_zh}」；值搏冷門可博 ${dark.number}號「${dark.name_zh}」（${dark.market_odds}倍）。`;
+  const { tickets, modeInfo, activeMode, banker } = buildTicketsForMode(
+    standings,
+    pairQ,
+    numSimulations,
+    bankrollPerRace,
+    race,
+    "auto"
+  );
+  const isTightRace = activeMode === "box";
+  const p1 = standings[0], p2 = standings[1], p3 = standings[2];
+  const dark = standings.slice(1, 8).find((s) => s.tag === "冷門黑馬" || s.tag === "半冷值搏") || p3;
+  const summary_zh = `【${modeInfo.tag}】${modeInfo.reason} 首選 ${p1.number}號「${p1.name_zh}」（勝率 ${p1.win_prob}%、上名率 ${p1.place_prob}%），對手留意 ${p2.number}號「${p2.name_zh}」及 ${p3.number}號「${p3.name_zh}」；值搏半冷留意 ${dark.number}號「${dark.name_zh}」（${dark.market_odds}倍）。`;
 
   return {
     race_no: race.race_no,
     race_name_zh: race.race_name_zh,
     race_class: race.race_class,
+    class_num: raceClassNum(race),
     distance: race.distance,
+    surface: race.surface || "草地",
     venue: race.venue,
     course: race.course,
     going: race.going,
     pace_forecast: race.pace_forecast,
+    is_tight_race: isTightRace,
+    bet_mode: activeMode,
+    bet_mode_info: modeInfo,
+    pair_q: pairQ,
+    bankroll_per_race: bankrollPerRace,
     num_simulations: numSimulations,
     seed: replaySeed,
     standings,
@@ -602,4 +1227,196 @@ export function simulateRaceClient(race, { numSimulations = 800, bankrollPerRace
     tickets,
     summary_zh,
   };
+}
+
+function estPlaceOdds(winOdds) {
+  return Math.max(1.2, Math.round((1 + (Math.max(1.4, winOdds) - 1) * 0.24) * 10) / 10);
+}
+
+/**
+ * Generate HKJC All-Up (過關) Parlay Recommendations prioritized by Banker Dominance & Place Consistency
+ * (avoids fragile coin-flip races for bankers!).
+ */
+export function buildParlayRecommendations(meeting, simulations, { bankroll = 1800, risk = "balanced" } = {}) {
+  const races = (meeting?.races || []).filter((r) => simulations[r.race_no]?.standings?.length >= 3);
+  if (races.length < 2) return [];
+
+  const raceMeta = races.map((r) => {
+    const sim = simulations[r.race_no];
+    const top1 = sim.standings[0];
+    const top2 = sim.standings[1];
+    const bestPlace = [...sim.standings].sort((a, b) => b.place_prob - a.place_prob || b.q_prob - a.q_prob)[0];
+    const valuePick =
+      [...sim.standings.slice(0, 6)]
+        .filter((s) => s.place_prob >= 24 && s.market_odds >= 5.0)
+        .sort((a, b) => b.ev - a.ev || b.place_prob - a.place_prob)[0] || top2;
+    const winDominance = top1.win_prob + (top1.win_prob - top2.win_prob) * 0.8 + (sim.is_tight_race ? -4.0 : 2.0);
+    const placeDominance = bestPlace.place_prob + (sim.is_tight_race ? -3.0 : 2.5);
+    return { race: r, sim, top1, top2, bestPlace, valuePick, winDominance, placeDominance };
+  });
+
+  const byPlace = [...raceMeta].sort((a, b) => b.placeDominance - a.placeDominance);
+  const byWin = [...raceMeta].sort((a, b) => b.winDominance - a.winDominance);
+  const byValue = [...raceMeta].sort((a, b) => b.valuePick.ev - a.valuePick.ev);
+
+  const scale = Math.max(0.2, bankroll / 1800);
+  const calcStake = (baseCon, baseBal, baseAgg, lines = 1) => {
+    const raw = risk === "conservative" ? baseCon : risk === "aggressive" ? baseAgg : baseBal;
+    if (!raw) return { unitStake: 0, totalStake: 0 };
+    const unitStake = Math.max(10, Math.round((raw * scale) / 10) * 10);
+    return { unitStake, totalStake: unitStake * lines };
+  };
+
+  const makeLeg = (item, horse, poolType) => {
+    const odds = poolType === "PLA" ? estPlaceOdds(horse.market_odds) : horse.market_odds;
+    const prob = poolType === "PLA" ? horse.place_prob : horse.win_prob;
+    return {
+      race_no: item.race.race_no,
+      distance: item.race.distance,
+      surface: item.race.surface || "草地",
+      horse_no: horse.number,
+      name_zh: horse.name_zh,
+      jockey: horse.jockey,
+      pool: poolType,
+      prob,
+      odds,
+      win_odds: horse.market_odds,
+    };
+  };
+
+  const parlays = [];
+
+  // 1. 穩陣位置過關 PLA 2x1
+  {
+    const picked = byPlace.slice(0, 2).sort((a, b) => a.race.race_no - b.race.race_no);
+    const legs = picked.map((p) => makeLeg(p, p.bestPlace, "PLA"));
+    const combProb = Math.round(legs.reduce((acc, l) => acc * (l.prob / 100), 1) * 1000) / 10;
+    const combOdds = Math.round(legs.reduce((acc, l) => acc * l.odds, 1) * 10) / 10;
+    const { unitStake, totalStake } = calcStake(80, 60, 40, 1);
+    parlays.push({
+      id: "pla-2x1",
+      title: "穩陣位置過關",
+      formula: "位置 2×1（1注）",
+      badge: "高命中率",
+      badge_type: "steady",
+      lines: 1,
+      legs,
+      hit_prob: combProb,
+      est_odds: combOdds,
+      unit_stake: unitStake,
+      total_stake: totalStake,
+      est_return: Math.round(unitStake * combOdds),
+      rationale: `專揀全日最具穩膽優勢且上名率最高嘅 2 匹馬串關，避開混戰場次，過關命中率達 ${combProb}%。`,
+    });
+  }
+
+  // 2. 重心獨贏過關 WIN 2x1
+  {
+    const picked = byWin.slice(0, 2).sort((a, b) => a.race.race_no - b.race.race_no);
+    const legs = picked.map((p) => makeLeg(p, p.top1, "WIN"));
+    const combProb = Math.round(legs.reduce((acc, l) => acc * (l.prob / 100), 1) * 1000) / 10;
+    const combOdds = Math.round(legs.reduce((acc, l) => acc * l.odds, 1) * 10) / 10;
+    const { unitStake, totalStake } = calcStake(30, 50, 80, 1);
+    parlays.push({
+      id: "win-2x1",
+      title: "重心獨贏過關",
+      formula: "獨贏 2×1（1注）",
+      badge: "核心精選",
+      badge_type: "top",
+      lines: 1,
+      legs,
+      hit_prob: combProb,
+      est_odds: combOdds,
+      unit_stake: unitStake,
+      total_stake: totalStake,
+      est_return: Math.round(unitStake * combOdds),
+      rationale: `篩選全日優勢最明顯兩匹頭馬重心互串，預計過關賠率 ${combOdds} 倍，一注過博高倍回報。`,
+    });
+  }
+
+  if (races.length >= 3) {
+    // 3. 三關位置穩陣串 PLA 3x1
+    {
+      const picked = byPlace.slice(0, 3).sort((a, b) => a.race.race_no - b.race.race_no);
+      const legs = picked.map((p) => makeLeg(p, p.bestPlace, "PLA"));
+      const combProb = Math.round(legs.reduce((acc, l) => acc * (l.prob / 100), 1) * 1000) / 10;
+      const combOdds = Math.round(legs.reduce((acc, l) => acc * l.odds, 1) * 10) / 10;
+      const { unitStake, totalStake } = calcStake(40, 50, 50, 1);
+      parlays.push({
+        id: "pla-3x1",
+        title: "三關位置穩陣串",
+        formula: "位置 3×1（1注）",
+        badge: "進可攻退可守",
+        badge_type: "value",
+        lines: 1,
+        legs,
+        hit_prob: combProb,
+        est_odds: combOdds,
+        unit_stake: unitStake,
+        total_stake: totalStake,
+        est_return: Math.round(unitStake * combOdds),
+        rationale: `三匹高上名率穩膽作 3 關位置過關，預計合併賠率 ${combOdds} 倍，命中率 ${combProb}%。`,
+      });
+    }
+
+    // 4. 經典重心 3x4 混合過關
+    {
+      const picked = byWin.slice(0, 3).sort((a, b) => a.race.race_no - b.race.race_no);
+      const legs = picked.map((p) => makeLeg(p, p.top1, "WIN"));
+      const [l0, l1, l2] = legs;
+      const p0 = l0.prob / 100, p1 = l1.prob / 100, p2 = l2.prob / 100;
+      const probAtLeast2 = Math.round((p0 * p1 + p0 * p2 + p1 * p2 - 2 * p0 * p1 * p2) * 1000) / 10;
+      const all3Odds = Math.round(l0.odds * l1.odds * l2.odds * 10) / 10;
+      const totalOddsSum =
+        l0.odds * l1.odds + l0.odds * l2.odds + l1.odds * l2.odds + l0.odds * l1.odds * l2.odds;
+      const { unitStake, totalStake } = calcStake(0, 20, 40, 4);
+      parlays.push({
+        id: "win-3x4",
+        title: "經典重心 3×4 過關",
+        formula: "獨贏 3×4（4注：3個2×1 + 1個3×1）",
+        badge: "中2關即收錢",
+        badge_type: "top",
+        lines: 4,
+        legs,
+        hit_prob: probAtLeast2,
+        est_odds: Math.round(totalOddsSum * 10) / 10,
+        unit_stake: unitStake,
+        total_stake: totalStake,
+        est_return: Math.round(unitStake * totalOddsSum),
+        rationale: `容錯過關王牌！只要 3 關中是但中 2 關就有派彩（至少中2關機率 ${probAtLeast2}%），全中 3 關單計 3×1 已有 ${all3Odds} 倍。`,
+      });
+    }
+
+    // 5. 刀仔鋸大樹搏冷 3x1
+    {
+      const topTwo = byWin.slice(0, 2);
+      const usedNos = new Set(topTwo.map((x) => x.race.race_no));
+      const darkRace = byValue.find((x) => !usedNos.has(x.race.race_no)) || byWin[2];
+      const legObjs = [
+        makeLeg(topTwo[0], topTwo[0].top1, "WIN"),
+        makeLeg(topTwo[1], topTwo[1].top1, "WIN"),
+        makeLeg(darkRace, darkRace.valuePick, "WIN"),
+      ].sort((a, b) => a.race_no - b.race_no);
+      const combProb = Math.round(legObjs.reduce((acc, l) => acc * (l.prob / 100), 1) * 1000) / 10;
+      const combOdds = Math.round(legObjs.reduce((acc, l) => acc * l.odds, 1) * 10) / 10;
+      const { unitStake, totalStake } = calcStake(0, 20, 40, 1);
+      parlays.push({
+        id: "dark-3x1",
+        title: "刀仔鋸大樹搏冷過關",
+        formula: "獨贏 3×1（2重心 + 1值搏冷門）",
+        badge: "高倍搏冷",
+        badge_type: "dark",
+        lines: 1,
+        legs: legObjs,
+        hit_prob: combProb,
+        est_odds: combOdds,
+        unit_stake: unitStake,
+        total_stake: totalStake,
+        est_return: Math.round(unitStake * combOdds),
+        rationale: `以兩匹全日重心配搭第 ${darkRace.race.race_no} 場值搏半冷「${darkRace.valuePick.name_zh}」（${darkRace.valuePick.market_odds}倍），小注博高達 ${combOdds} 倍回報！`,
+      });
+    }
+  }
+
+  return parlays;
 }

@@ -1,15 +1,59 @@
 import { TrackRenderer } from "./track_renderer.js";
-import { enrichMeetingClient, simulateRaceClient } from "./engine.js";
+import { enrichMeetingClient, simulateRaceClient, buildTicketsForMode, buildParlayRecommendations } from "./engine.js";
 import { parseHkjcPdfFile } from "./pdf_parser.js";
+import { exportBettingPlanPdf } from "./pdf_exporter.js";
+import {
+  loadOddsHistory,
+  saveOddsHistory,
+  clearOddsHistory,
+  fetchHkjcMeetingOdds,
+  generateDemoOddsTimeline,
+  analyzeRaceOddsTrend,
+  renderOddsMovementChart,
+} from "./odds_tracker.js";
+import {
+  parseRacePostTime,
+  formatCountdown,
+  computeRaceSchedule,
+  resolveExpertMood,
+  renderExpertAvatarSvg,
+  buildExpertBriefing,
+  answerExpertQuestion,
+  playReminderChime,
+  speakExpertVoice,
+  stopExpertVoice,
+  sendBrowserNotification,
+} from "./betting_expert.js";
 
 const state = {
   sampleTemplate: null,
   meeting: null,
   simulations: {},
+  raceModeOverrides: {},
+  oddsHistory: { mode: "none", snapshots: [], lastCheckMsg: "" },
+  oddsTrendsByRace: {},
+  oddsAutoIntervalMin: 10,
+  oddsTimerId: null,
+  lastOddsFetchTs: 0,
+  isFetchingOdds: false,
+  isSavedUpload: false,
   activeRaceNo: 1,
   activeTab: "tabSim",
   risk: "balanced",
   bankroll: 1800,
+  // Expert Persona & Pre-Race Reminder state
+  reminderLeadMin: 10,
+  reminderSoundOn: true,
+  demoCountdown: null, // { raceNo, targetMs }
+  alertedStages: {},
+  dismissedStages: {},
+  activeToast: null, // { raceNo, stageKey }
+  expertChatByRace: {},
+  placedTickets: {}, // key: `${meetingId}_R${raceNo}_${idx}` -> true
+  isSpeaking: false,
+  lastVoiceText: "",
+  scheduleTimerId: null,
+  lastSchedule: null,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -36,6 +80,7 @@ const els = {
   liveList: $("liveList"),
   bankrollInput: $("bankrollInput"),
   raceStakeTotal: $("raceStakeTotal"),
+  betModeBadge: $("betModeBadge"),
   raceSummary: $("raceSummary"),
   ticketsList: $("ticketsList"),
   horseCards: $("horseCards"),
@@ -45,7 +90,176 @@ const els = {
   statusNote: $("statusNote"),
   bestBetsBox: $("bestBetsBox"),
   dailyRacesBox: $("dailyRacesBox"),
+  parlayBox: $("parlayBox"),
+  parlayStakeBadge: $("parlayStakeBadge"),
+  goParlayBtn: $("goParlayBtn"),
+  exportPdfBetBtn: $("exportPdfBetBtn"),
+  exportPdfDailyBtn: $("exportPdfDailyBtn"),
+  clearSavedBtn: $("clearSavedBtn"),
+  rbOddsStatus: $("rbOddsStatus"),
+  quickOddsBtn: $("quickOddsBtn"),
+  oddsStatusLine: $("oddsStatusLine"),
+  oddsAlertsBox: $("oddsAlertsBox"),
+  oddsChartCanvas: $("oddsChartCanvas"),
+  fetchOddsBtn: $("fetchOddsBtn"),
+  oddsAutoSel: $("oddsAutoSel"),
+  demoOddsBtn: $("demoOddsBtn"),
+  clearOddsBtn: $("clearOddsBtn"),
+  // Expert Persona & Pre-Race Alert DOM
+  expertHeroCard: $("expertHeroCard"),
+  expertAvatar: $("expertAvatar"),
+  expertTitle: $("expertTitle"),
+  expertMoodBadge: $("expertMoodBadge"),
+  expertClockLine: $("expertClockLine"),
+  expertVoiceBtn: $("expertVoiceBtn"),
+  expertFetchOddsBtn: $("expertFetchOddsBtn"),
+  expertHeadline: $("expertHeadline"),
+  expertSpeechBody: $("expertSpeechBody"),
+  expertAskChips: $("expertAskChips"),
+  expertChatLog: $("expertChatLog"),
+  reminderStatusTxt: $("reminderStatusTxt"),
+  demoAlertBtn: $("demoAlertBtn"),
+  reminderLeadSel: $("reminderLeadSel"),
+  reminderSoundBtn: $("reminderSoundBtn"),
+  notifyPermBtn: $("notifyPermBtn"),
+  placedSummary: $("placedSummary"),
+  ticketsCountHint: $("ticketsCountHint"),
+  expertAlertToast: $("expertAlertToast"),
+  eatAvatar: $("eatAvatar"),
+  eatTitle: $("eatTitle"),
+  eatCountdown: $("eatCountdown"),
+  eatMsg: $("eatMsg"),
+  eatCloseBtn: $("eatCloseBtn"),
+  eatGoBtn: $("eatGoBtn"),
+  eatOddsBtn: $("eatOddsBtn"),
+  eatVoiceBtn: $("eatVoiceBtn"),
+  navExpertBadge: $("navExpertBadge"),
 };
+
+// Persistent Storage Helpers (localStorage + IndexedDB dual-layer for mobile Safari/Chrome)
+const STORAGE_MEETING_KEY = "hkjc_uploaded_meeting_v2";
+const STORAGE_PREFS_KEY = "hkjc_user_prefs_v2";
+const STORAGE_PLACED_KEY = "hkjc_placed_tickets_v1";
+
+function idbOpen() {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === "undefined") return reject(new Error("no idb"));
+    const req = indexedDB.open("hkjc_sim_store", 1);
+    req.onupgradeneeded = () => {
+      if (!req.result.objectStoreNames.contains("kv")) req.result.createObjectStore("kv");
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function idbSet(key, val) {
+  try {
+    const db = await idbOpen();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction("kv", "readwrite");
+      tx.objectStore("kv").put(val, key);
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {}
+}
+
+async function idbGet(key) {
+  try {
+    const db = await idbOpen();
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction("kv", "readonly");
+      const req = tx.objectStore("kv").get(key);
+      req.onsuccess = () => resolve(req.result ?? null);
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    return null;
+  }
+}
+
+async function idbDel(key) {
+  try {
+    const db = await idbOpen();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction("kv", "readwrite");
+      tx.objectStore("kv").delete(key);
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {}
+}
+
+async function saveUploadedMeeting(meeting) {
+  const payload = { savedAt: Date.now(), meeting };
+  try {
+    localStorage.setItem(STORAGE_MEETING_KEY, JSON.stringify(payload));
+  } catch (e) {
+    console.warn("localStorage quota warning, using IndexedDB:", e);
+  }
+  await idbSet(STORAGE_MEETING_KEY, payload);
+}
+
+async function loadSavedMeeting() {
+  try {
+    const raw = localStorage.getItem(STORAGE_MEETING_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed?.meeting?.races?.length) return parsed.meeting;
+    }
+  } catch {}
+  const fromIdb = await idbGet(STORAGE_MEETING_KEY);
+  if (fromIdb?.meeting?.races?.length) return fromIdb.meeting;
+  return null;
+}
+
+async function clearSavedMeeting() {
+  try {
+    localStorage.removeItem(STORAGE_MEETING_KEY);
+  } catch {}
+  await idbDel(STORAGE_MEETING_KEY);
+}
+
+function saveUserPrefs() {
+  try {
+    localStorage.setItem(
+      STORAGE_PREFS_KEY,
+      JSON.stringify({
+        bankroll: state.bankroll,
+        risk: state.risk,
+        activeRaceNo: state.activeRaceNo,
+        oddsAutoIntervalMin: state.oddsAutoIntervalMin,
+        reminderLeadMin: state.reminderLeadMin,
+        reminderSoundOn: state.reminderSoundOn,
+      })
+    );
+  } catch {}
+}
+
+function loadUserPrefs() {
+  try {
+    const raw = localStorage.getItem(STORAGE_PREFS_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function loadPlacedTickets() {
+  try {
+    const raw = localStorage.getItem(STORAGE_PLACED_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+function savePlacedTickets() {
+  try {
+    localStorage.setItem(STORAGE_PLACED_KEY, JSON.stringify(state.placedTickets));
+  } catch {}
+}
 
 const renderer = new TrackRenderer($("trackCanvas"));
 
@@ -80,8 +294,21 @@ function tagClass(tag) {
   return "tag-watch";
 }
 
-function runAllSimulations(meeting) {
-  const enriched = enrichMeetingClient(meeting);
+function computeAllOddsTrends(meeting, historyObj) {
+  const map = {};
+  for (const r of meeting.races || []) {
+    map[r.race_no] = analyzeRaceOddsTrend(r.race_no, historyObj);
+  }
+  return map;
+}
+
+function runAllSimulations(meeting, { preferredRaceNo = null, isSavedUpload = false, keepOverrides = false } = {}) {
+  if (!keepOverrides) state.raceModeOverrides = {};
+  state.isSavedUpload = isSavedUpload;
+  state.oddsHistory = loadOddsHistory(meeting.meeting_id);
+  state.oddsTrendsByRace = computeAllOddsTrends(meeting, state.oddsHistory);
+
+  const enriched = enrichMeetingClient(meeting, state.oddsTrendsByRace);
   const perRace = Math.max(100, Math.floor(state.bankroll / Math.max(1, enriched.races.length)));
   const sims = {};
   for (const r of enriched.races) {
@@ -89,21 +316,37 @@ function runAllSimulations(meeting) {
   }
   state.meeting = enriched;
   state.simulations = sims;
-  els.meetingSub.textContent = `${enriched.date} · ${enriched.venue} · ${enriched.races.length}場`;
-  els.statusNote.textContent = `${enriched.source}｜${enriched.enrichment_status}`;
+  els.meetingSub.textContent = `${enriched.date} · ${enriched.venue} · ${enriched.races.length}場${isSavedUpload ? "（已儲存）" : ""}`;
+  els.statusNote.textContent = `${enriched.source}｜${enriched.enrichment_status}${isSavedUpload ? "｜✅ 已自動記住，重開免重傳" : ""}`;
+  if (els.clearSavedBtn) els.clearSavedBtn.classList.toggle("hidden", !isSavedUpload);
   renderRaceStrip();
-  selectRace(enriched.races[0].race_no);
+  const targetRace =
+    preferredRaceNo && enriched.races.some((r) => r.race_no === preferredRaceNo)
+      ? preferredRaceNo
+      : enriched.races[0].race_no;
+  selectRace(targetRace);
 }
 
 function renderRaceStrip() {
+  const sched = computeRaceSchedule(state.meeting, { demoOverride: state.demoCountdown });
+  state.lastSchedule = sched;
   els.raceStrip.innerHTML = state.meeting.races
-    .map(
-      (r) => `
-    <button class="r-pill ${r.race_no === state.activeRaceNo ? "active" : ""}" data-rno="${r.race_no}">
+    .map((r, idx) => {
+      const pt = parseRacePostTime(r, state.meeting, idx);
+      const item = sched.byRace[r.race_no];
+      const urgCls =
+        item?.phase === "urgent" || item?.phase === "post"
+          ? "is-urgent"
+          : item?.phase === "soon"
+          ? "is-soon"
+          : "";
+      return `
+    <button class="r-pill ${r.race_no === state.activeRaceNo ? "active" : ""} ${urgCls}" data-rno="${r.race_no}">
       <strong>第 ${r.race_no} 場</strong>
-      <span>${r.distance}m</span>
-    </button>`
-    )
+      <span>${r.surface && r.surface.includes("全天候") ? "泥 " : ""}${r.distance}m</span>
+      <span class="r-time">${pt.label}${item?.isDemo ? " 🔔" : ""}</span>
+    </button>`;
+    })
     .join("");
   els.raceStrip.querySelectorAll(".r-pill").forEach((b) => {
     b.addEventListener("click", () => selectRace(Number(b.dataset.rno)));
@@ -112,6 +355,7 @@ function renderRaceStrip() {
 
 function selectRace(rno) {
   state.activeRaceNo = rno;
+  saveUserPrefs();
   renderer.pause();
   els.playBtn.textContent = "▶ 開跑";
   els.raceStrip.querySelectorAll(".r-pill").forEach((b) => {
@@ -124,7 +368,8 @@ function selectRace(rno) {
   els.rbNo.textContent = `R${sim.race_no}`;
   els.rbName.textContent = sim.race_name_zh;
   els.rbPace.textContent = `步速：${sim.pace_forecast}`;
-  els.rbMeta.textContent = `${sim.venue} · ${sim.race_class} · ${sim.distance}米 · ${sim.going} · ${sim.num_simulations}次模擬`;
+  const surfTag = sim.surface && sim.surface.includes("全天候") ? "全天候泥地" : "草地";
+  els.rbMeta.textContent = `${sim.venue} · ${sim.race_class} · ${sim.distance}米 ${surfTag} · ${sim.going} · ${sim.num_simulations}次模擬`;
   els.timeTot.textContent = fmtClock(sim.replay_duration);
   els.timeCur.textContent = "0:00.00";
   els.scrubber.value = 0;
@@ -132,7 +377,65 @@ function selectRace(rno) {
   renderer.loadSimulation(sim);
   renderBetting(sim);
   renderHorseCards(sim);
+  renderOddsPanel(sim);
   renderDailyPlan();
+}
+
+function renderOddsPanel(sim) {
+  if (!sim || !state.meeting) return;
+  const race = state.meeting.races.find((r) => r.race_no === sim.race_no);
+  const trend = state.oddsTrendsByRace[sim.race_no] || { hasData: false, snapCount: 0, alerts: [] };
+  const autoTxt = state.oddsAutoIntervalMin > 0 ? `｜定時每 ${state.oddsAutoIntervalMin} 分鐘` : "｜定時關";
+
+  if (els.clearOddsBtn) els.clearOddsBtn.classList.toggle("hidden", !trend.hasData);
+
+  if (trend.hasData) {
+    const modeTag = trend.isDemo ? "🧪 走勢演練" : "🟢 HKJC即時";
+    const poolStr = trend.winPool > 0 ? `｜獨贏池 HK$${(trend.winPool / 1e6).toFixed(1)}M` : "";
+    if (els.rbOddsStatus) {
+      els.rbOddsStatus.textContent = `${modeTag}（已記 ${trend.snapCount} 次｜${trend.openTime}→${trend.latestTime}）`;
+    }
+    if (els.oddsStatusLine) {
+      els.oddsStatusLine.textContent = `${modeTag}：已記錄 ${trend.snapCount} 個時段（${trend.openTime} → ${trend.latestTime}）${poolStr}${autoTxt}`;
+    }
+  } else {
+    if (els.rbOddsStatus) {
+      els.rbOddsStatus.textContent = `⚪ 賠率：模型估算${state.oddsAutoIntervalMin > 0 ? `（定時監控開）` : ""}`;
+    }
+    if (els.oddsStatusLine) {
+      els.oddsStatusLine.textContent =
+        state.oddsHistory?.lastCheckMsg ||
+        `⚪ 尚未抓取馬會即時賠率${autoTxt}。賽日開盤後撳「抓馬會即時賠率」，或撳「🧪 走勢演練」體驗落飛分析！`;
+    }
+  }
+
+  if (els.oddsAlertsBox) {
+    const metaMap = new Map(sim.standings.map((s) => [s.number, s]));
+    if (trend.alerts?.length) {
+      els.oddsAlertsBox.innerHTML = trend.alerts
+        .map((al) => {
+          const m = metaMap.get(al.number);
+          const cls =
+            al.signal_type === "hot"
+              ? "odds-hot"
+              : al.signal_type === "warm"
+              ? "odds-warm"
+              : al.signal_type === "place"
+              ? "odds-place"
+              : "odds-cold";
+          const pctStr =
+            al.drop_pct > 0 ? `-${al.drop_pct}%` : al.drop_pct < 0 ? `+${Math.abs(al.drop_pct)}%` : "";
+          return `<span class="odds-chip ${cls}">${al.signal} ${al.number}號${m?.name_zh || ""} ${al.open_win}→${al.cur_win}x ${pctStr}</span>`;
+        })
+        .join("");
+    } else {
+      els.oddsAlertsBox.innerHTML = "";
+    }
+  }
+
+  if (els.oddsChartCanvas && state.activeTab === "tabData") {
+    renderOddsMovementChart(els.oddsChartCanvas, race, sim.standings, trend);
+  }
 }
 
 function renderLiveList(frameState, sim) {
@@ -184,32 +487,217 @@ function renderLiveList(frameState, sim) {
   });
 }
 
+function getTicketRoleInfo(ticket, idx) {
+  if (ticket.pool.includes("保險")) return { label: "🛡️ 神哥保險飛", cls: "role-ins" };
+  if (ticket.pool.includes("三重彩") || ticket.confidence?.includes("搏冷")) {
+    return { label: "🎲 刀仔鋸大樹", cls: "role-fun" };
+  }
+  if (idx <= 1) return { label: "👍 神哥主力", cls: "" };
+  return { label: "💡 輔助部署", cls: "role-ins" };
+}
+
+function renderExpertChat(raceNo) {
+  if (!els.expertChatLog) return;
+  const turns = state.expertChatByRace[raceNo] || [];
+  if (!turns.length) {
+    els.expertChatLog.classList.add("hidden");
+    els.expertChatLog.innerHTML = "";
+    return;
+  }
+  els.expertChatLog.classList.remove("hidden");
+  els.expertChatLog.innerHTML =
+    turns
+      .map(
+        (t) => `
+      <div class="chat-turn">
+        <div class="chat-user">你問：${t.q}</div>
+        <div class="chat-expert"><span class="chat-expert-tag">🎩 神哥回覆：</span>${t.a}</div>
+      </div>`
+      )
+      .join("") +
+    `<div class="chat-clear-row"><button id="clearChatBtn" class="odds-mini-btn">🧹 清空本場對話</button></div>`;
+
+  const clr = document.getElementById("clearChatBtn");
+  if (clr) {
+    clr.addEventListener("click", () => {
+      state.expertChatByRace[raceNo] = [];
+      renderExpertChat(raceNo);
+    });
+  }
+}
+
+function updateExpertClockUI(sim) {
+  if (!sim || !state.meeting || !els.expertClockLine) return;
+  const sched = state.lastSchedule || computeRaceSchedule(state.meeting, { demoOverride: state.demoCountdown });
+  const item = sched.byRace[sim.race_no];
+  if (!item) return;
+
+  const isUrgent = item.phase === "urgent" || item.phase === "post";
+  els.expertClockLine.classList.toggle("urgent", isUrgent);
+  if (els.expertHeroCard) {
+    els.expertHeroCard.classList.toggle("is-urgent", isUrgent);
+  }
+
+  if (item.isDemo) {
+    const cd = item.diffSec > 0 ? formatCountdown(item.diffSec) : "開閘中！";
+    els.expertClockLine.innerHTML = `🧪 臨場提醒演練｜距離第 ${sim.race_no} 場開跑仲有 <strong class="mono">${cd}</strong>`;
+  } else if (sched.isRaceDay) {
+    if (item.phase === "finished") {
+      els.expertClockLine.innerHTML = `🏁 第 ${sim.race_no} 場（${item.postLabel}）已開跑／完賽`;
+    } else if (item.phase === "post") {
+      els.expertClockLine.innerHTML = `🚨 第 ${sim.race_no} 場（${item.postLabel}）<strong>正在入閘開跑！</strong>`;
+    } else {
+      els.expertClockLine.innerHTML = `🕒 ${item.postLabel} 開跑｜距離開閘仲有 <strong class="mono">${formatCountdown(item.diffSec)}</strong>`;
+    }
+  } else {
+    els.expertClockLine.innerHTML = `📅 ${sched.meetingDate} 賽期 · 第 ${sim.race_no} 場原定 <strong>${item.postLabel}</strong> 開跑${item.estimated ? "（估算）" : ""}`;
+  }
+}
+
 function renderBetting(sim) {
-  els.raceSummary.textContent = sim.summary_zh;
+  const race = state.meeting?.races.find((r) => r.race_no === sim.race_no);
+  const trend = state.oddsTrendsByRace[sim.race_no] || { hasData: false, alerts: [] };
+  const sched = computeRaceSchedule(state.meeting, { demoOverride: state.demoCountdown });
+  state.lastSchedule = sched;
+  const schedItem = sched.byRace[sim.race_no];
+
+  // 1. Update Expert Persona (神哥) Avatar, Mood & Humanized Briefing
+  const moodInfo = resolveExpertMood(sim, trend, schedItem);
+  if (els.expertAvatar) els.expertAvatar.innerHTML = renderExpertAvatarSvg(moodInfo.mood);
+  if (els.expertTitle) els.expertTitle.textContent = moodInfo.title;
+  if (els.expertMoodBadge) {
+    els.expertMoodBadge.textContent = moodInfo.badge;
+    els.expertMoodBadge.className = `exp-mood-badge ${moodInfo.badgeClass}`;
+  }
+  updateExpertClockUI(sim);
+
+  const briefing = buildExpertBriefing({
+    sim,
+    race,
+    trend,
+    scheduleItem: schedItem,
+    risk: state.risk,
+    getStakeFn: getStake,
+    hkHour: sched.hkNow.hour,
+  });
+  state.lastVoiceText = briefing.voiceText;
+
+  if (els.expertHeadline) els.expertHeadline.textContent = briefing.headline;
+  if (els.expertSpeechBody) {
+    els.expertSpeechBody.innerHTML = briefing.paragraphs.map((p) => `<p>${p}</p>`).join("");
+  }
+  renderExpertChat(sim.race_no);
+
+  // 2. Mode badge & controls
+  const modeInfo = sim.bet_mode_info || { mode: "hybrid", tag: "⚖️ 折衷雙膽", title: "" };
+  const override = state.raceModeOverrides[sim.race_no] || "auto";
+  if (els.betModeBadge) {
+    els.betModeBadge.textContent = modeInfo.title || modeInfo.tag;
+    els.betModeBadge.className = `mode-pill ${
+      modeInfo.mode === "banker" ? "mode-banker" : modeInfo.mode === "box" ? "mode-box-tag" : "mode-hybrid"
+    }`;
+  }
+  document.querySelectorAll(".mode-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.mode === override);
+  });
+
+  if (els.raceSummary) els.raceSummary.textContent = sim.summary_zh;
+
+  // 3. Tickets List with Expert Role & "已落飛" tracker
+  const meetingId = state.meeting?.meeting_id || "default";
   let total = 0;
+  let placedCount = 0;
+  let placedStake = 0;
+  let activeCount = 0;
+
   els.ticketsList.innerHTML = sim.tickets
-    .map((t) => {
+    .map((t, idx) => {
       const stake = getStake(t);
       total += stake;
+      if (stake > 0) activeCount++;
+      const tKey = `${meetingId}_R${sim.race_no}_${idx}`;
+      const isPlaced = Boolean(state.placedTickets[tKey]) && stake > 0;
+      if (isPlaced) {
+        placedCount++;
+        placedStake += stake;
+      }
       const evStr = `${t.expected_ev >= 0 ? "+" : ""}${(t.expected_ev * 100).toFixed(1)}%`;
+      const isIns = t.pool.includes("保險");
+      const role = getTicketRoleInfo(t, idx);
       return `
-      <div class="ticket-card ${stake === 0 ? "skipped" : ""}">
+      <div class="ticket-card ${stake === 0 ? "skipped" : ""} ${isPlaced ? "is-placed" : ""}">
         <div class="t-top">
-          <span class="pool-tag">${t.pool}</span>
+          <div class="t-badges-left">
+            <span class="pool-tag ${isIns ? "insurance" : ""}">${t.pool}</span>
+            <span class="exp-role-pill ${role.cls}">${role.label}</span>
+          </div>
           <span class="t-stake">${stake > 0 ? `HK$${stake}` : "保守略過"}</span>
         </div>
         <div class="t-sel">${t.selection}</div>
-        <div class="t-rat">${t.rationale}（信心：${t.confidence}｜EV ${evStr}）</div>
+        <div class="t-rat">💬 神哥點評：${t.rationale}</div>
+        <div class="t-foot">
+          <span class="muted-xs">信心：${t.confidence}｜期望值 EV ${evStr}</span>
+          ${
+            stake > 0
+              ? `<button class="place-check-btn ${isPlaced ? "placed" : ""}" data-tkey="${tKey}">${
+                  isPlaced ? "✅ 已落飛" : "☐ 標記已落飛"
+                }</button>`
+              : ""
+          }
+        </div>
       </div>`;
     })
     .join("");
+
+  els.ticketsList.querySelectorAll(".place-check-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const k = btn.dataset.tkey;
+      if (state.placedTickets[k]) delete state.placedTickets[k];
+      else state.placedTickets[k] = true;
+      savePlacedTickets();
+      renderBetting(sim);
+    });
+  });
+
   els.raceStakeTotal.textContent = `HK$${total.toLocaleString()}`;
+  if (els.ticketsCountHint) {
+    els.ticketsCountHint.textContent = `共 ${activeCount} 張建議飛`;
+  }
+  if (els.placedSummary) {
+    els.placedSummary.textContent =
+      placedCount > 0
+        ? `✅ 已落飛 ${placedCount}/${activeCount} 張（已買 HK$${placedStake.toLocaleString()}）`
+        : "點選下方「標記已落飛」可紀錄實際已買注碼";
+  }
 }
 
 function renderHorseCards(sim) {
   els.horseCards.innerHTML = sim.standings
     .map((s, idx) => {
       const evStr = `${s.ev >= 0 ? "+" : ""}${(s.ev * 100).toFixed(0)}%`;
+      const hasMove = s.open_odds && (s.odds_source === "HKJC即時" || s.odds_source === "走勢演練");
+      const moveChipCls =
+        s.odds_signal_type === "hot"
+          ? "odds-hot"
+          : s.odds_signal_type === "warm"
+          ? "odds-warm"
+          : s.odds_signal_type === "place"
+          ? "odds-place"
+          : s.odds_signal_type === "cold" || s.odds_signal_type === "cool"
+          ? "odds-cold"
+          : "";
+      const pctStr =
+        s.odds_drop_pct > 0
+          ? `跌${s.odds_drop_pct}%`
+          : s.odds_drop_pct < 0
+          ? `升${Math.abs(s.odds_drop_pct)}%`
+          : "平穩";
+      const oddsMoveHtml = hasMove
+        ? `<div class="odds-move-row">
+            <span class="mono">開盤 <strong>${s.open_odds}x</strong> → 現時 <strong style="color:#facc15">${s.market_odds}x</strong>（${pctStr}）${s.place_odds ? `｜位置 <strong>${s.place_odds}x</strong>` : ""}</span>
+            ${moveChipCls ? `<span class="odds-chip ${moveChipCls}">${s.odds_signal}</span>` : `<span class="muted-xs">${s.odds_source}</span>`}
+          </div>`
+        : "";
       return `
       <div class="h-card">
         <div class="h-top">
@@ -220,10 +708,11 @@ function renderHorseCards(sim) {
           </div>
           <span class="tag-badge ${tagClass(s.tag)}">${s.tag}</span>
         </div>
+        ${oddsMoveHtml}
         <div class="h-metrics">
           <div><span>勝率</span><strong style="color:#facc15">${s.win_prob}%</strong></div>
           <div><span>入Q / 上名</span><strong>${s.q_prob}% / ${s.place_prob}%</strong></div>
-          <div><span>盤口賠率</span><strong>${s.market_odds}x</strong></div>
+          <div><span>${s.odds_source === "HKJC即時" ? "HKJC即時" : "盤口賠率"}</span><strong>${s.market_odds}x</strong></div>
           <div><span>值搏 EV</span><strong class="${s.ev >= 0 ? "ev-pos" : ""}">${evStr}</strong></div>
         </div>
         <div class="muted-xs">${s.comment_zh}${s.conghua_trained ? " · 🟦從化" : ""}${s.vet_flag ? ` · ⚠️${s.vet_flag}` : ""}</div>
@@ -249,12 +738,14 @@ function renderDailyPlan() {
     grand += rStake;
     const top1 = sim.standings[0];
     topList.push({ rno: r.race_no, dist: r.distance, h: top1 });
+    const modeTag = sim.bet_mode_info?.tag || "⚖️ 折衷雙膽";
     rows.push(`
       <div class="daily-race-row" data-jump="${r.race_no}">
         <div>
           <span class="rb-badge" style="margin-right:6px;">R${r.race_no}</span>
           <strong>${top1.number}號 ${top1.name_zh}</strong>
-          <div class="muted-xs">${r.distance}m · 勝率 ${top1.win_prob}% · 盤口 ${top1.market_odds}x</div>
+          <span class="muted-xs" style="margin-left:5px;">${modeTag}</span>
+          <div class="muted-xs">${r.distance}m · 勝率 ${top1.win_prob}% · 上名 ${top1.place_prob}% · 盤口 ${top1.market_odds}x</div>
         </div>
         <div style="text-align:right;">
           <strong class="mono" style="color:#facc15">HK$${rStake}</strong>
@@ -263,7 +754,71 @@ function renderDailyPlan() {
       </div>`);
   }
 
-  els.dTotalStake.textContent = `HK$${grand.toLocaleString()}`;
+  const parlays = buildParlayRecommendations(state.meeting, state.simulations, {
+    bankroll: state.bankroll,
+    risk: state.risk,
+  });
+  const parlayTotal = parlays.reduce((acc, p) => acc + (p.total_stake || 0), 0);
+
+  els.dTotalStake.textContent = `HK$${(grand + parlayTotal).toLocaleString()}`;
+  if (els.parlayStakeBadge) {
+    els.parlayStakeBadge.textContent = `過關建議合計 HK$${parlayTotal.toLocaleString()}`;
+  }
+  if (els.parlayBox) {
+    els.parlayBox.innerHTML = parlays.length
+      ? parlays
+          .map((p) => {
+            const stakeStr =
+              p.total_stake > 0
+                ? p.lines > 1
+                  ? `${p.lines}注×$${p.unit_stake} = HK$${p.total_stake}`
+                  : `HK$${p.total_stake}`
+                : "保守略過";
+            const legsHtml = p.legs
+              .map(
+                (l) => `
+              <div class="parlay-leg" data-jump="${l.race_no}">
+                <div class="p-leg-left">
+                  <span class="p-race-tag">R${l.race_no}</span>
+                  <strong>${l.horse_no}號 ${l.name_zh}</strong>
+                  <span class="muted-xs">(${l.jockey})</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:6px;">
+                  <span class="p-pool-mini">${l.pool === "PLA" ? "位置" : "獨贏"}</span>
+                  <span class="mono" style="color:#facc15;font-weight:800;">${l.odds}x</span>
+                </div>
+              </div>`
+              )
+              .join("");
+            return `
+            <div class="parlay-card ${p.total_stake === 0 ? "skipped" : ""}">
+              <div class="p-head">
+                <div class="p-title-wrap">
+                  <span class="p-title">${p.title}</span>
+                  <span class="p-formula">${p.formula}</span>
+                </div>
+                <span class="t-stake">${stakeStr}</span>
+              </div>
+              <div class="parlay-legs">${legsHtml}</div>
+              <div class="p-metrics">
+                <div><span>過關命中率</span><strong style="color:#4ade80">${p.hit_prob}%</strong></div>
+                <div><span>預計組合賠率</span><strong style="color:#facc15">${p.est_odds}x</strong></div>
+                <div><span>預計最高派彩</span><strong>${p.total_stake > 0 ? `HK$${p.est_return.toLocaleString()}` : "-"}</strong></div>
+              </div>
+              <div class="t-rat">${p.rationale}</div>
+            </div>`;
+          })
+          .join("")
+      : `<div class="panel-card muted-xs">需要至少 2 場賽事方可生成過關推薦。</div>`;
+
+    els.parlayBox.querySelectorAll(".parlay-leg").forEach((el) => {
+      el.addEventListener("click", () => {
+        selectRace(Number(el.dataset.jump));
+        switchTab("tabSim");
+      });
+    });
+  }
+
   els.dailyRacesBox.innerHTML = rows.join("");
 
   topList.sort((a, b) => b.h.win_prob - a.h.win_prob);
@@ -294,7 +849,197 @@ function switchTab(tabId) {
   els.raceBanner.classList.toggle("hidden", tabId === "tabDaily");
   if (tabId === "tabSim") {
     setTimeout(() => renderer.render(), 40);
+  } else if (tabId === "tabData") {
+    const sim = state.simulations[state.activeRaceNo];
+    if (sim) setTimeout(() => renderOddsPanel(sim), 30);
+  } else if (tabId === "tabBet") {
+    const sim = state.simulations[state.activeRaceNo];
+    if (sim) renderBetting(sim);
   }
+}
+
+// =========================================================================
+// Expert 神哥 Pre-Race Reminder Scheduler, Alert Toast & Interactive Voice
+// =========================================================================
+function updateReminderControlsUI() {
+  if (els.reminderLeadSel) els.reminderLeadSel.value = String(state.reminderLeadMin);
+  if (els.reminderSoundBtn) {
+    els.reminderSoundBtn.textContent = state.reminderSoundOn ? "🔔 提示音：開" : "🔕 提示音：關";
+  }
+  if (els.reminderStatusTxt) {
+    if (state.demoCountdown) {
+      els.reminderStatusTxt.textContent = `🧪 正在演練第 ${state.demoCountdown.raceNo} 場臨開賽提醒（再撳右邊掣可結束演練）`;
+    } else if (state.reminderLeadMin > 0) {
+      els.reminderStatusTxt.textContent = `賽日開跑前 ${state.reminderLeadMin} 分鐘及最後 3 分鐘，神哥會自動彈出提你落飛`;
+    } else {
+      els.reminderStatusTxt.textContent = "已關閉自動提醒（你仍可隨時手動睇神哥貼士）";
+    }
+  }
+  if (els.demoAlertBtn) {
+    els.demoAlertBtn.textContent = state.demoCountdown ? "⏹️ 結束演練" : "⏱️ 試睇臨場提醒";
+  }
+  if (els.notifyPermBtn && typeof Notification !== "undefined") {
+    els.notifyPermBtn.classList.toggle("hidden", Notification.permission !== "default");
+  }
+}
+
+function toggleExpertVoice(textOverride = null) {
+  if (state.isSpeaking) {
+    stopExpertVoice();
+    state.isSpeaking = false;
+    if (els.expertVoiceBtn) {
+      els.expertVoiceBtn.textContent = "🔊 聽神哥講";
+      els.expertVoiceBtn.classList.remove("speaking");
+    }
+    return;
+  }
+  const speechText = textOverride || state.lastVoiceText;
+  if (!speechText) return;
+  const ok = speakExpertVoice(speechText, {
+    onStart: () => {
+      state.isSpeaking = true;
+      if (els.expertVoiceBtn) {
+        els.expertVoiceBtn.textContent = "⏹️ 停播語音";
+        els.expertVoiceBtn.classList.add("speaking");
+      }
+    },
+    onEnd: () => {
+      state.isSpeaking = false;
+      if (els.expertVoiceBtn) {
+        els.expertVoiceBtn.textContent = "🔊 聽神哥講";
+        els.expertVoiceBtn.classList.remove("speaking");
+      }
+    },
+  });
+  if (!ok) {
+    alert("此瀏覽器暫未支援粵語語音播放。");
+  }
+}
+
+function showExpertAlertToast(raceNo, stageKey, item, { chime = true } = {}) {
+  const sim = state.simulations[raceNo];
+  const race = state.meeting?.races.find((r) => r.race_no === raceNo);
+  if (!sim || !els.expertAlertToast) return;
+
+  const trend = state.oddsTrendsByRace[raceNo] || { hasData: false, alerts: [] };
+  const briefing = buildExpertBriefing({
+    sim,
+    race,
+    trend,
+    scheduleItem: item,
+    risk: state.risk,
+    getStakeFn: getStake,
+  });
+
+  const isUrgent = item.phase === "urgent" || item.phase === "post";
+  state.activeToast = { raceNo, stageKey, voiceText: briefing.voiceText };
+
+  els.expertAlertToast.classList.remove("hidden");
+  els.expertAlertToast.classList.toggle("is-urgent", isUrgent);
+  if (els.eatAvatar) els.eatAvatar.innerHTML = renderExpertAvatarSvg(isUrgent ? "urgent" : "alert");
+  if (els.eatTitle) {
+    els.eatTitle.textContent = isUrgent
+      ? `🚨 神哥急Call：第 ${raceNo} 場就開閘！`
+      : `⏰ 神哥提水：第 ${raceNo} 場就快開跑`;
+  }
+  if (els.eatCountdown) {
+    els.eatCountdown.textContent = item.diffSec > 0 ? formatCountdown(item.diffSec) : "開閘！";
+  }
+  if (els.eatMsg) {
+    els.eatMsg.textContent = briefing.quickCallText;
+  }
+
+  if (chime && state.reminderSoundOn) {
+    playReminderChime();
+  }
+  if (chime && !item.isDemo) {
+    sendBrowserNotification(
+      `🎩 神哥提醒：第 ${raceNo} 場仲有 ${Math.max(1, Math.ceil(item.diffSec / 60))} 分鐘開跑`,
+      briefing.quickCallText
+    );
+  }
+}
+
+function hideExpertAlertToast({ markDismissed = false } = {}) {
+  if (markDismissed && state.activeToast?.stageKey) {
+    state.dismissedStages[state.activeToast.stageKey] = true;
+  }
+  state.activeToast = null;
+  if (els.expertAlertToast) els.expertAlertToast.classList.add("hidden");
+}
+
+function tickRaceReminders() {
+  if (!state.meeting) return;
+  const sched = computeRaceSchedule(state.meeting, { demoOverride: state.demoCountdown });
+  state.lastSchedule = sched;
+
+  // Auto-clear expired demo countdown
+  if (state.demoCountdown && sched.byRace[state.demoCountdown.raceNo]?.diffSec < -45) {
+    state.demoCountdown = null;
+    updateReminderControlsUI();
+    renderRaceStrip();
+  }
+
+  // Update active race clock line
+  const activeSim = state.simulations[state.activeRaceNo];
+  if (activeSim) updateExpertClockUI(activeSim);
+
+  // Update nav badge for soonest upcoming race
+  const next = sched.nextUpcoming;
+  const leadSec = state.reminderLeadMin * 60;
+  if (els.navExpertBadge) {
+    if (next && next.diffSec > -30 && (next.isDemo || (leadSec > 0 && next.diffSec <= leadSec))) {
+      els.navExpertBadge.classList.remove("hidden");
+      els.navExpertBadge.textContent =
+        next.diffSec <= 0 ? "GO" : `${Math.max(1, Math.ceil(next.diffSec / 60))}m`;
+    } else {
+      els.navExpertBadge.classList.add("hidden");
+    }
+  }
+
+  // Update active toast live countdown
+  if (state.activeToast) {
+    const tItem = sched.byRace[state.activeToast.raceNo];
+    if (tItem && els.eatCountdown) {
+      els.eatCountdown.textContent = tItem.diffSec > 0 ? formatCountdown(tItem.diffSec) : "開閘！";
+    }
+    if (!tItem || tItem.diffSec < -60) {
+      hideExpertAlertToast();
+    }
+  }
+
+  // Check alert triggers across all races
+  const meetingKey = state.meeting.meeting_id || state.meeting.date || "m";
+  for (const item of sched.items) {
+    if (!item.isDemo && (state.reminderLeadMin <= 0 || !sched.isRaceDay)) continue;
+    if (item.diffSec === null || item.diffSec <= -10) continue;
+
+    let stage = null;
+    if (item.diffSec <= 180) stage = "urgent";
+    else if (item.isDemo || item.diffSec <= leadSec) stage = "lead";
+
+    if (!stage) continue;
+    const stageKey = `${meetingKey}_R${item.race_no}_${stage}${item.isDemo ? "_demo" : ""}`;
+    if (state.alertedStages[stageKey] || state.dismissedStages[stageKey]) continue;
+
+    state.alertedStages[stageKey] = true;
+    showExpertAlertToast(item.race_no, stageKey, item, { chime: true });
+
+    // If entering pre-race window on real race day, silently check freshest live HKJC odds
+    if (!item.isDemo && Date.now() - state.lastOddsFetchTs > 180000) {
+      handleFetchLiveOdds({ silent: true });
+    }
+    // Re-render Expert tab if user is currently viewing that race
+    if (state.activeRaceNo === item.race_no && activeSim) {
+      renderBetting(activeSim);
+    }
+    break;
+  }
+}
+
+function startRaceReminderClock() {
+  if (state.scheduleTimerId) clearInterval(state.scheduleTimerId);
+  state.scheduleTimerId = setInterval(tickRaceReminders, 1000);
 }
 
 // Renderer hooks
@@ -361,6 +1106,7 @@ els.resimBtn.addEventListener("click", () => {
 document.querySelectorAll(".risk-btn").forEach((b) => {
   b.addEventListener("click", () => {
     state.risk = b.dataset.risk;
+    saveUserPrefs();
     document.querySelectorAll(".risk-btn").forEach((x) => x.classList.toggle("active", x === b));
     const sim = state.simulations[state.activeRaceNo];
     if (sim) renderBetting(sim);
@@ -368,43 +1114,371 @@ document.querySelectorAll(".risk-btn").forEach((b) => {
   });
 });
 
+document.querySelectorAll(".mode-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const mode = btn.dataset.mode;
+    const sim = state.simulations[state.activeRaceNo];
+    const race = state.meeting?.races.find((r) => r.race_no === state.activeRaceNo);
+    if (!sim || !race) return;
+    state.raceModeOverrides[race.race_no] = mode;
+    const res = buildTicketsForMode(
+      sim.standings,
+      sim.pair_q,
+      sim.num_simulations,
+      sim.bankroll_per_race || 200,
+      race,
+      mode
+    );
+    sim.tickets = res.tickets;
+    sim.bet_mode = res.activeMode;
+    sim.bet_mode_info = res.modeInfo;
+    sim.is_tight_race = res.activeMode === "box";
+    const p1 = sim.standings[0], p2 = sim.standings[1], p3 = sim.standings[2];
+    const dark = sim.standings.slice(1, 8).find((s) => s.tag === "冷門黑馬" || s.tag === "半冷值搏") || p3;
+    sim.summary_zh = `【${res.modeInfo.tag}】${res.modeInfo.reason} 首選 ${p1.number}號「${p1.name_zh}」（勝率 ${p1.win_prob}%、上名率 ${p1.place_prob}%），對手留意 ${p2.number}號「${p2.name_zh}」及 ${p3.number}號「${p3.name_zh}」；值搏半冷留意 ${dark.number}號「${dark.name_zh}」（${dark.market_odds}倍）。`;
+    renderBetting(sim);
+    renderDailyPlan();
+  });
+});
+
 els.bankrollInput.addEventListener("change", (e) => {
   state.bankroll = Math.max(100, Math.min(500000, Number(e.target.value) || 1800));
   e.target.value = state.bankroll;
+  saveUserPrefs();
   const sim = state.simulations[state.activeRaceNo];
   if (sim) renderBetting(sim);
   renderDailyPlan();
 });
 
+async function handleExportPdf() {
+  if (!state.meeting) return;
+  setLoading(true, "正在生成高清中文投注建議 PDF（含過關推薦及全部場次）...");
+  await new Promise((r) => setTimeout(r, 40));
+  try {
+    const parlays = buildParlayRecommendations(state.meeting, state.simulations, {
+      bankroll: state.bankroll,
+      risk: state.risk,
+    });
+    const res = await exportBettingPlanPdf({
+      meeting: state.meeting,
+      simulations: state.simulations,
+      parlays,
+      bankroll: state.bankroll,
+      risk: state.risk,
+      getStakeFn: getStake,
+    });
+    els.statusNote.textContent = `已導出 PDF：${res.fileName}（共 ${res.pageCount} 頁，${Math.round(res.sizeBytes / 1024)} KB）`;
+  } catch (err) {
+    console.error("PDF export error:", err);
+    alert(`導出 PDF 失敗：${err.message || err}`);
+  } finally {
+    setLoading(false);
+  }
+}
+
+if (els.goParlayBtn) {
+  els.goParlayBtn.addEventListener("click", () => {
+    switchTab("tabDaily");
+    setTimeout(() => {
+      els.parlayBox?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 60);
+  });
+}
+if (els.exportPdfBetBtn) els.exportPdfBetBtn.addEventListener("click", handleExportPdf);
+if (els.exportPdfDailyBtn) els.exportPdfDailyBtn.addEventListener("click", handleExportPdf);
+
+// Expert 神哥 Interactive Event Handlers
+if (els.expertVoiceBtn) {
+  els.expertVoiceBtn.addEventListener("click", () => toggleExpertVoice());
+}
+if (els.expertFetchOddsBtn) {
+  els.expertFetchOddsBtn.addEventListener("click", () => handleFetchLiveOdds({ silent: false }));
+}
+if (els.expertAskChips) {
+  els.expertAskChips.querySelectorAll(".ask-chip").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      const topic = chip.dataset.topic;
+      const sim = state.simulations[state.activeRaceNo];
+      const race = state.meeting?.races.find((r) => r.race_no === state.activeRaceNo);
+      if (!sim) return;
+      const trend = state.oddsTrendsByRace[sim.race_no] || { hasData: false, alerts: [] };
+      const reply = answerExpertQuestion(topic, {
+        sim,
+        race,
+        trend,
+        getStakeFn: getStake,
+        risk: state.risk,
+      });
+      if (!state.expertChatByRace[sim.race_no]) state.expertChatByRace[sim.race_no] = [];
+      state.expertChatByRace[sim.race_no].push({
+        q: chip.textContent.trim(),
+        a: reply,
+      });
+      // Keep last 5 turns per race to stay crisp on mobile
+      state.expertChatByRace[sim.race_no] = state.expertChatByRace[sim.race_no].slice(-5);
+      renderExpertChat(sim.race_no);
+      els.expertChatLog?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    });
+  });
+}
+if (els.reminderLeadSel) {
+  els.reminderLeadSel.addEventListener("change", (e) => {
+    state.reminderLeadMin = Number(e.target.value) || 0;
+    saveUserPrefs();
+    updateReminderControlsUI();
+    tickRaceReminders();
+  });
+}
+if (els.reminderSoundBtn) {
+  els.reminderSoundBtn.addEventListener("click", () => {
+    state.reminderSoundOn = !state.reminderSoundOn;
+    saveUserPrefs();
+    updateReminderControlsUI();
+    if (state.reminderSoundOn) playReminderChime();
+  });
+}
+if (els.notifyPermBtn) {
+  els.notifyPermBtn.addEventListener("click", async () => {
+    if (typeof Notification === "undefined") return;
+    try {
+      const res = await Notification.requestPermission();
+      updateReminderControlsUI();
+      if (res === "granted") {
+        sendBrowserNotification("🎩 神哥已就位！", "臨開賽前會準時通知你落飛同心水建議！");
+      }
+    } catch {}
+  });
+}
+if (els.demoAlertBtn) {
+  els.demoAlertBtn.addEventListener("click", () => {
+    if (state.demoCountdown) {
+      state.demoCountdown = null;
+      hideExpertAlertToast();
+      updateReminderControlsUI();
+      renderRaceStrip();
+      const sim = state.simulations[state.activeRaceNo];
+      if (sim) renderBetting(sim);
+      return;
+    }
+    const rno = state.activeRaceNo;
+    // Set a realistic 2m 45s live countdown so user feels the urgent pre-race call immediately!
+    state.demoCountdown = { raceNo: rno, targetMs: Date.now() + 165 * 1000 };
+    const mKey = state.meeting?.meeting_id || state.meeting?.date || "m";
+    delete state.alertedStages[`${mKey}_R${rno}_urgent_demo`];
+    delete state.dismissedStages[`${mKey}_R${rno}_urgent_demo`];
+    updateReminderControlsUI();
+    renderRaceStrip();
+    const sim = state.simulations[rno];
+    if (sim) renderBetting(sim);
+    tickRaceReminders();
+  });
+}
+if (els.eatCloseBtn) {
+  els.eatCloseBtn.addEventListener("click", () => hideExpertAlertToast({ markDismissed: true }));
+}
+if (els.eatGoBtn) {
+  els.eatGoBtn.addEventListener("click", () => {
+    const rno = state.activeToast?.raceNo;
+    hideExpertAlertToast();
+    if (rno && rno !== state.activeRaceNo) selectRace(rno);
+    switchTab("tabBet");
+    els.expertHeroCard?.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+}
+if (els.eatOddsBtn) {
+  els.eatOddsBtn.addEventListener("click", () => handleFetchLiveOdds({ silent: false }));
+}
+if (els.eatVoiceBtn) {
+  els.eatVoiceBtn.addEventListener("click", () => {
+    toggleExpertVoice(state.activeToast?.voiceText || state.lastVoiceText);
+  });
+}
+
+async function handleFetchLiveOdds({ silent = false } = {}) {
+  if (!state.meeting || state.isFetchingOdds) return;
+  state.isFetchingOdds = true;
+  state.lastOddsFetchTs = Date.now();
+  if (!silent) setLoading(true, "正在連線馬會伺服器抓取即時獨贏及位置賠率...");
+  try {
+    const res = await fetchHkjcMeetingOdds(state.meeting, (msg) => {
+      if (!silent) setLoading(true, msg);
+    });
+    const hist = loadOddsHistory(state.meeting.meeting_id);
+    if (res.ok && res.snapshot) {
+      // If previous snapshots were demo, start clean live timeline!
+      const baseSnaps = hist.mode === "live" ? hist.snapshots || [] : [];
+      baseSnaps.push(res.snapshot);
+      const updated = {
+        mode: "live",
+        snapshots: baseSnaps,
+        lastCheckMsg: res.message,
+      };
+      saveOddsHistory(state.meeting.meeting_id, updated);
+      runAllSimulations(state.meeting, {
+        preferredRaceNo: state.activeRaceNo,
+        isSavedUpload: state.isSavedUpload,
+        keepOverrides: true,
+      });
+    } else {
+      hist.lastCheckMsg = res.message;
+      saveOddsHistory(state.meeting.meeting_id, hist);
+      state.oddsHistory = hist;
+      const sim = state.simulations[state.activeRaceNo];
+      if (sim) renderOddsPanel(sim);
+    }
+  } catch (err) {
+    const msg = `⚠️ 連線馬會失敗（${err.message || "網絡錯誤"}），目前沿用已記錄／估算賠率。`;
+    state.oddsHistory.lastCheckMsg = msg;
+    const sim = state.simulations[state.activeRaceNo];
+    if (sim) renderOddsPanel(sim);
+  } finally {
+    state.isFetchingOdds = false;
+    if (!silent) setLoading(false);
+  }
+}
+
+function scheduleOddsAutoRecorder() {
+  if (state.oddsTimerId) {
+    clearInterval(state.oddsTimerId);
+    state.oddsTimerId = null;
+  }
+  if (state.oddsAutoIntervalMin > 0) {
+    state.oddsTimerId = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        handleFetchLiveOdds({ silent: true });
+      }
+    }, state.oddsAutoIntervalMin * 60 * 1000);
+  }
+}
+
+// Auto catch-up when user unlocks phone & returns to tab after >= interval
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && state.oddsAutoIntervalMin > 0 && state.meeting) {
+    const elapsedMin = (Date.now() - state.lastOddsFetchTs) / 60000;
+    if (elapsedMin >= state.oddsAutoIntervalMin) {
+      handleFetchLiveOdds({ silent: true });
+    }
+  }
+});
+
+if (els.quickOddsBtn) {
+  els.quickOddsBtn.addEventListener("click", () => switchTab("tabData"));
+}
+if (els.fetchOddsBtn) {
+  els.fetchOddsBtn.addEventListener("click", () => handleFetchLiveOdds({ silent: false }));
+}
+if (els.oddsAutoSel) {
+  els.oddsAutoSel.addEventListener("change", (e) => {
+    state.oddsAutoIntervalMin = Number(e.target.value) || 0;
+    saveUserPrefs();
+    scheduleOddsAutoRecorder();
+    const sim = state.simulations[state.activeRaceNo];
+    if (sim) renderOddsPanel(sim);
+  });
+}
+if (els.demoOddsBtn) {
+  els.demoOddsBtn.addEventListener("click", () => {
+    if (!state.meeting) return;
+    const demoHist = generateDemoOddsTimeline(state.meeting);
+    saveOddsHistory(state.meeting.meeting_id, demoHist);
+    runAllSimulations(state.meeting, {
+      preferredRaceNo: state.activeRaceNo,
+      isSavedUpload: state.isSavedUpload,
+      keepOverrides: true,
+    });
+  });
+}
+if (els.clearOddsBtn) {
+  els.clearOddsBtn.addEventListener("click", () => {
+    if (!state.meeting) return;
+    clearOddsHistory(state.meeting.meeting_id);
+    runAllSimulations(state.meeting, {
+      preferredRaceNo: state.activeRaceNo,
+      isSavedUpload: state.isSavedUpload,
+      keepOverrides: true,
+    });
+  });
+}
+
 els.pdfInput.addEventListener("change", async (e) => {
   const file = e.target.files?.[0];
   if (!file) return;
-  setLoading(true, `手機正在解析 ${file.name} 並模擬全部場次...`);
+  setLoading(true, `手機正在讀取 ${file.name}...`);
   try {
-    const parsed = await parseHkjcPdfFile(file, state.sampleTemplate);
-    runAllSimulations(parsed);
+    const parsed = await parseHkjcPdfFile(file, state.sampleTemplate, (msg) =>
+      setLoading(true, msg)
+    );
+    setLoading(true, `已解析 ${parsed.races.length} 場賽事，正在執行 v2.0 深度模擬並自動儲存...`);
+    await new Promise((r) => setTimeout(r, 30));
+    await saveUploadedMeeting(parsed);
+    runAllSimulations(parsed, { isSavedUpload: true });
     switchTab("tabSim");
   } catch (err) {
-    alert(`解析失敗：${err.message}`);
+    console.error("PDF parse error:", err);
+    alert(`解析失敗：${err.message || err}`);
   } finally {
     setLoading(false);
     e.target.value = "";
   }
 });
 
+if (els.clearSavedBtn) {
+  els.clearSavedBtn.addEventListener("click", async () => {
+    await clearSavedMeeting();
+    if (state.sampleTemplate) {
+      runAllSimulations(structuredClone(state.sampleTemplate), { isSavedUpload: false });
+      switchTab("tabSim");
+    }
+  });
+}
+
 // Register PWA Service Worker
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("./sw.js").catch(() => {});
 }
 
-// Startup: load built-in 2026-12-16 9-race meeting JSON
+// Startup: restore saved user prefs & last uploaded meeting (fallback to built-in meeting)
 (async () => {
-  setLoading(true, "正在載入 2026-12-16 跑馬地夜賽 (9場) 並執行蒙地卡羅模擬...");
+  state.placedTickets = loadPlacedTickets();
+  const prefs = loadUserPrefs();
+  if (prefs) {
+    if (prefs.bankroll >= 100) {
+      state.bankroll = prefs.bankroll;
+      els.bankrollInput.value = prefs.bankroll;
+    }
+    if (["conservative", "balanced", "aggressive"].includes(prefs.risk)) {
+      state.risk = prefs.risk;
+      document.querySelectorAll(".risk-btn").forEach((x) => x.classList.toggle("active", x.dataset.risk === state.risk));
+    }
+    if (typeof prefs.oddsAutoIntervalMin === "number") {
+      state.oddsAutoIntervalMin = prefs.oddsAutoIntervalMin;
+      if (els.oddsAutoSel) els.oddsAutoSel.value = String(prefs.oddsAutoIntervalMin);
+    }
+    if (typeof prefs.reminderLeadMin === "number") {
+      state.reminderLeadMin = prefs.reminderLeadMin;
+    }
+    if (typeof prefs.reminderSoundOn === "boolean") {
+      state.reminderSoundOn = prefs.reminderSoundOn;
+    }
+  }
+  updateReminderControlsUI();
+  scheduleOddsAutoRecorder();
+  startRaceReminderClock();
+
+  setLoading(true, "正在載入賽事並執行 v2.0 蒙地卡羅深度模擬...");
   try {
     const resp = await fetch("./data/sample_meeting.json");
     const data = await resp.json();
     state.sampleTemplate = structuredClone(data);
-    runAllSimulations(data);
+
+    const savedMeeting = await loadSavedMeeting();
+    if (savedMeeting) {
+      setLoading(true, `正在恢復已儲存嘅 ${savedMeeting.date} ${savedMeeting.venue} (${savedMeeting.races.length}場)...`);
+      await new Promise((r) => setTimeout(r, 20));
+      runAllSimulations(savedMeeting, { preferredRaceNo: prefs?.activeRaceNo, isSavedUpload: true });
+    } else {
+      runAllSimulations(data, { preferredRaceNo: prefs?.activeRaceNo, isSavedUpload: false });
+    }
   } catch (err) {
     els.meetingSub.textContent = `載入失敗：${err.message}`;
   } finally {
