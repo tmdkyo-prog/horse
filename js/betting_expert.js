@@ -371,6 +371,21 @@ function pickKeyHorses(sim, trend) {
   return { p1, p2, p3, p4, dark, steamers, placeSneaks, drifters };
 }
 
+function getTicketLineCount(t) {
+  if (t?.lines && t.lines >= 1) return Math.round(t.lines);
+  const m = String(t?.selection || "").match(/[（(]\s*(\d+)\s*注/);
+  return m ? Math.max(1, Number(m[1])) : 1;
+}
+
+function formatStakeDetail(t, totalStake) {
+  const lines = getTicketLineCount(t);
+  if (lines > 1) {
+    const unit = Math.max(10, Math.round(totalStake / lines));
+    return `每注 $${unit} × ${lines}注 = HK$${totalStake}`;
+  }
+  return `HK$${totalStake}`;
+}
+
 function formatTicketActionPhrase(tickets, getStakeFn) {
   const active = (tickets || [])
     .map((t) => ({ ...t, stake: getStakeFn(t) }))
@@ -378,7 +393,11 @@ function formatTicketActionPhrase(tickets, getStakeFn) {
   if (!active.length) return "今場以觀望為主，唔好勉強落注。";
   const top2 = active.slice(0, 2);
   return top2
-    .map((t) => `【${t.pool.split("（")[0]}】${t.selection}（$${t.stake}）`)
+    .map((t) => {
+      const lines = getTicketLineCount(t);
+      const stTxt = lines > 1 ? `${lines}注×$${Math.round(t.stake / lines)}=$${t.stake}` : `$${t.stake}`;
+      return `【${t.pool.split("（")[0]}】${t.selection}（${stTxt}）`;
+    })
     .join(" ＋ ");
 }
 
@@ -526,7 +545,7 @@ export function answerExpertQuestion(topic, { sim, race, trend, getStakeFn, risk
 
   if (topic === "how_to_bet") {
     const lines = activeTickets.map(
-      (t, i) => `${i + 1}. 【${t.pool.split("（")[0]}】${t.selection} → 落 HK$${t.stake}`
+      (t, i) => `${i + 1}. 【${t.pool.split("（")[0]}】${t.selection} → 落 ${formatStakeDetail(t, t.stake)}`
     );
     return (
       `最簡單直接嘅買法，跟住我張飛單順序落就得（合計 HK$${totalStake}）：\n` +

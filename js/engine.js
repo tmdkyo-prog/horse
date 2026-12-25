@@ -710,7 +710,8 @@ export function buildTicketsForMode(standings, pairQ, numSim, bankrollPerRace, r
     if (p > bestQProb) bestQProb = p;
   }
 
-  const unit = Math.max(10, bankrollPerRace / 10);
+  // Always build base stakes on a standard HK$200/race reference unit (= $20) so UI bankroll scaling never double-scales!
+  const unit = 20;
   const winPick =
     top2.win_prob >= top1.win_prob - 3.0 && top2.ev > top1.ev + 0.12 ? top2 : top1;
   const plaPick = bestPlace;
@@ -729,21 +730,25 @@ export function buildTicketsForMode(standings, pairQ, numSim, bankrollPerRace, r
         pool: "獨贏 WIN（主攻）",
         selection: `${winPick.number}號 ${winPick.name_zh}`,
         horses: [winPick.number],
+        lines: 1,
+        min_unit: 10,
         confidence: "高",
         expected_ev: winPick.ev,
-        stake_conservative: roundStake(unit * 2.0),
-        stake_balanced: roundStake(unit * 3.0),
-        stake_aggressive: roundStake(unit * 4.5),
+        stake_conservative: roundStake(unit * 1.5),
+        stake_balanced: roundStake(unit * 2.5),
+        stake_aggressive: roundStake(unit * 4.0),
         rationale: `本場級數／形勢明顯佔優，模擬勝率 ${winPick.win_prob}%（盤口 ${winPick.market_odds} 倍），主力出擊。`,
       },
       {
         pool: "位置 PLA（穩膽）",
         selection: `${plaPick.number}號 ${plaPick.name_zh}`,
         horses: [plaPick.number],
+        lines: 1,
+        min_unit: 10,
         confidence: "高",
         expected_ev: plaEv,
-        stake_conservative: roundStake(unit * 3.0),
-        stake_balanced: roundStake(unit * 2.5),
+        stake_conservative: roundStake(unit * 2.5),
+        stake_balanced: roundStake(unit * 2.0),
         stake_aggressive: roundStake(unit * 1.5),
         rationale: `全場最高三甲上名率（${plaPick.place_prob}%），屬於最穩陣重心膽材。`,
       },
@@ -751,20 +756,24 @@ export function buildTicketsForMode(standings, pairQ, numSim, bankrollPerRace, r
         pool: "連贏 QIN（主力膽拖）",
         selection: `${banker.number}號 ${banker.name_zh} 穩膽拖 ${legs3.join(", ")} 號（3注）`,
         horses: [banker.number, ...legs3],
+        lines: 3,
+        min_unit: 10,
         confidence: "高",
         expected_ev: qEv,
-        stake_conservative: roundStake(unit * 1.5) * 3,
-        stake_balanced: roundStake(unit * 2.5) * 3,
-        stake_aggressive: roundStake(unit * 3.5) * 3,
+        stake_conservative: roundStake(unit * 1.0) * 3,
+        stake_balanced: roundStake(unit * 2.0) * 3,
+        stake_aggressive: roundStake(unit * 3.0) * 3,
         rationale: `買大啲重心膽 ${banker.number}號（入Q率 ${banker.q_prob}%），拖次選及半冷腳 ${darkHorse.number}號「${darkHorse.name_zh}」（${darkHorse.market_odds}倍）。`,
       },
       {
         pool: "位置Q QPL（膽拖）",
         selection: `${bestPlace.number}號 ${bestPlace.name_zh} 膽拖 ${legs3.join(", ")} 號（3注）`,
         horses: [bestPlace.number, ...legs3],
+        lines: 3,
+        min_unit: 10,
         confidence: "高",
         expected_ev: qplEv,
-        stake_conservative: roundStake(unit * 1.5) * 3,
+        stake_conservative: roundStake(unit * 1.0) * 3,
         stake_balanced: roundStake(unit * 1.5) * 3,
         stake_aggressive: roundStake(unit * 1.0) * 3,
         rationale: `上名穩膽 ${bestPlace.number}號（${bestPlace.place_prob}%）配半冷腳，容錯率高。`,
@@ -773,22 +782,26 @@ export function buildTicketsForMode(standings, pairQ, numSim, bankrollPerRace, r
         pool: "🛡️ 防走膽保險（腳互串）",
         selection: `${legs3.join(", ")} 號 其餘 3 腳位置Q／連贏互串（3注小注）`,
         horses: legs3,
+        lines: 3,
+        min_unit: 10,
         confidence: "保險防走膽",
         expected_ev: Math.max(0.02, qplEv * 0.7),
         stake_conservative: 30,
         stake_balanced: 30,
-        stake_aggressive: roundStake(unit * 0.8) * 3,
+        stake_aggressive: roundStake(unit * 1.0) * 3,
         rationale: `「保險飛」策略：用少少注碼互串其餘 3 隻腳（${legs3.join(", ")}號），萬一隻熱門膽走樣、兩隻腳包辦前名都唔會全軍覆沒！`,
       },
       {
         pool: "三重彩 TCE",
         selection: `${banker.number}號 單膽複式拖 ${legs3.join(", ")} 號（6注）`,
         horses: [banker.number, ...legs3],
+        lines: 6,
+        min_unit: 10,
         confidence: "搏冷",
         expected_ev: tceEv,
         stake_conservative: 0,
         stake_balanced: 60,
-        stake_aggressive: roundStake(Math.max(20, unit)) * 6,
+        stake_aggressive: 120,
         rationale: `看好穩膽 ${banker.number}號勝出，配 ${legs3.join(", ")} 號爭亞季軍。`,
       },
     ];
@@ -799,6 +812,8 @@ export function buildTicketsForMode(standings, pairQ, numSim, bankrollPerRace, r
         pool: "獨贏 WIN（適度注碼）",
         selection: `${winPick.number}號 ${winPick.name_zh}`,
         horses: [winPick.number],
+        lines: 1,
+        min_unit: 10,
         confidence: "中",
         expected_ev: winPick.ev,
         stake_conservative: roundStake(unit * 1.0),
@@ -810,21 +825,25 @@ export function buildTicketsForMode(standings, pairQ, numSim, bankrollPerRace, r
         pool: "連贏 QIN（3駒互串・僅3注）",
         selection: `${box3Nums.join(", ")} 號 三駒互串複式（3注）`,
         horses: box3Nums,
+        lines: 3,
+        min_unit: 10,
         confidence: "高（進階折衷）",
         expected_ev: qEv,
-        stake_conservative: roundStake(unit * 1.5) * 3,
-        stake_balanced: roundStake(unit * 2.5) * 3,
-        stake_aggressive: roundStake(unit * 3.5) * 3,
+        stake_conservative: roundStake(unit * 1.0) * 3,
+        stake_balanced: roundStake(unit * 2.0) * 3,
+        stake_aggressive: roundStake(unit * 3.0) * 3,
         rationale: `兩隻心水（${byRel[0].number}、${byRel[1].number}號）特別重但怕單膽唔穩？用「3 隻互串」只係 3 注，注碼夠集中又唔怕任何一隻走樣！`,
       },
       {
         pool: "位置Q QPL（主膽買大拖半冷）",
         selection: `${bestPlace.number}號 ${bestPlace.name_zh} 膽拖 ${legs3.join(", ")} 號（3注）`,
         horses: [bestPlace.number, ...legs3],
+        lines: 3,
+        min_unit: 10,
         confidence: "高",
         expected_ev: qplEv,
-        stake_conservative: roundStake(unit * 1.5) * 3,
-        stake_balanced: roundStake(unit * 2.0) * 3,
+        stake_conservative: roundStake(unit * 1.0) * 3,
+        stake_balanced: roundStake(unit * 1.5) * 3,
         stake_aggressive: roundStake(unit * 2.0) * 3,
         rationale: `喺有膽基礎上，以最高上名率 ${bestPlace.number}號（${bestPlace.place_prob}%）買大啲拖半冷腳 ${darkHorse.number}號（${darkHorse.market_odds}倍）。`,
       },
@@ -832,6 +851,8 @@ export function buildTicketsForMode(standings, pairQ, numSim, bankrollPerRace, r
         pool: "🛡️ 防走膽保險（腳互串）",
         selection: `${legs3.join(", ")} 號 其餘 3 腳位置Q互串（3注小注）`,
         horses: legs3,
+        lines: 3,
+        min_unit: 10,
         confidence: "保險防走膽",
         expected_ev: Math.max(0.04, qplEv * 0.8),
         stake_conservative: 30,
@@ -843,12 +864,14 @@ export function buildTicketsForMode(standings, pairQ, numSim, bankrollPerRace, r
         pool: "三重彩 TCE（雙膽複式）",
         selection: `${banker.number}, ${coBanker.number}號 雙膽拖 ${box4Nums.filter((n) => n !== banker.number && n !== coBanker.number).join(", ")} 號（12注）`,
         horses: box4Nums,
+        lines: 12,
+        min_unit: 10,
         confidence: "搏冷",
         expected_ev: tceEv,
         stake_conservative: 0,
-        stake_balanced: 60,
-        stake_aggressive: 120,
-        rationale: `雙膽折衷策略：只要 ${banker.number}、${coBanker.number} 號同入三甲再配一隻半冷腳即中三重彩。`,
+        stake_balanced: 120,
+        stake_aggressive: 240,
+        rationale: `雙膽折衷策略：只要 ${banker.number}、${coBanker.number} 號同入三甲再配一隻半冷腳即中三重彩（12注每注$10起）。`,
       },
     ];
   } else {
@@ -862,9 +885,11 @@ export function buildTicketsForMode(standings, pairQ, numSim, bankrollPerRace, r
         pool: "位置 PLA（小注保底）",
         selection: `${plaPick.number}號 ${plaPick.name_zh}`,
         horses: [plaPick.number],
+        lines: 1,
+        min_unit: 10,
         confidence: "中",
         expected_ev: plaEv,
-        stake_conservative: roundStake(unit * 2.0),
+        stake_conservative: roundStake(unit * 1.5),
         stake_balanced: roundStake(unit * 1.5),
         stake_aggressive: roundStake(unit * 1.0),
         rationale: `混戰場次減低獨贏風險，先以全場最高上名率 ${plaPick.number}號（${plaPick.place_prob}%）小注位置保底。`,
@@ -873,21 +898,25 @@ export function buildTicketsForMode(standings, pairQ, numSim, bankrollPerRace, r
         pool: "連贏 QIN（冇膽・4駒複式）",
         selection: `${box4Nums.join(", ")} 號 四駒複式互串（6注）`,
         horses: box4Nums,
+        lines: 6,
+        min_unit: 10,
         confidence: "中（混戰防走膽）",
         expected_ev: qEv,
-        stake_conservative: roundStake(unit * 0.6) * 6,
-        stake_balanced: roundStake(unit * 1.0) * 6,
-        stake_aggressive: roundStake(unit * 1.5) * 6,
+        stake_conservative: 60,
+        stake_balanced: roundStake(unit * 0.5) * 6,
+        stake_aggressive: roundStake(unit * 1.0) * 6,
         rationale: `混戰場冇一隻敢包穩入三甲，用 4 駒互串複式（包含半冷 ${darkNote}），任何兩隻包辦頭二名即中，唔怕熱門膽走樣輸晒！`,
       },
       {
         pool: "位置Q QPL（冇膽・4駒複式）",
         selection: `${box4Nums.join(", ")} 號 四駒位置Q互串（6注）`,
         horses: box4Nums,
+        lines: 6,
+        min_unit: 10,
         confidence: "高（高容錯搏冷）",
         expected_ev: qplEv,
-        stake_conservative: roundStake(unit * 1.0) * 6,
-        stake_balanced: roundStake(unit * 1.2) * 6,
+        stake_conservative: 60,
+        stake_balanced: roundStake(unit * 1.0) * 6,
         stake_aggressive: roundStake(unit * 1.5) * 6,
         rationale: `四駒中任何兩駒入三甲即收錢！最適合四、五班混戰搏冷馬，徹底杜絕「中腳唔中膽」。`,
       },
@@ -895,6 +924,8 @@ export function buildTicketsForMode(standings, pairQ, numSim, bankrollPerRace, r
         pool: "獨贏 WIN（冷搏小注）",
         selection: `${darkHorse.ev > winPick.ev + 0.15 && darkHorse.place_prob >= 25 ? darkHorse.number : winPick.number}號 ${darkHorse.ev > winPick.ev + 0.15 && darkHorse.place_prob >= 25 ? darkHorse.name_zh : winPick.name_zh}`,
         horses: [darkHorse.ev > winPick.ev + 0.15 && darkHorse.place_prob >= 25 ? darkHorse.number : winPick.number],
+        lines: 1,
+        min_unit: 10,
         confidence: "搏冷",
         expected_ev: winPick.ev,
         stake_conservative: 0,
@@ -906,17 +937,46 @@ export function buildTicketsForMode(standings, pairQ, numSim, bankrollPerRace, r
         pool: "三重彩 TCE（4駒複式小額）",
         selection: `${box4Nums.join(", ")} 號 雙膽／四駒互串覆蓋（12注）`,
         horses: box4Nums,
+        lines: 12,
+        min_unit: 10,
         confidence: "搏冷",
         expected_ev: tceEv,
         stake_conservative: 0,
-        stake_balanced: 60,
-        stake_aggressive: 120,
-        rationale: `混戰三重彩分注覆蓋前四心水（每注小額），博冷門爆出高派彩。`,
+        stake_balanced: 120,
+        stake_aggressive: 240,
+        rationale: `混戰三重彩分注覆蓋前四心水（12注每注$10起），博冷門爆出高派彩。`,
       },
     ];
   }
 
   return { tickets, modeInfo, activeMode, banker };
+}
+
+/**
+ * Compute HKJC-valid per-line & total stake for any ticket.
+ * Guarantees: unitStake is a multiple of HK$10 >= min_unit (HK$10), and totalStake === unitStake * lines!
+ */
+export function calcTicketStakeInfo(ticket, bankroll = 1800, risk = "balanced") {
+  if (!ticket) return { lines: 1, unitStake: 0, totalStake: 0 };
+  const raw =
+    risk === "conservative"
+      ? ticket.stake_conservative
+      : risk === "aggressive"
+      ? ticket.stake_aggressive
+      : ticket.stake_balanced;
+  const inferLines = () => {
+    if (ticket.lines && ticket.lines >= 1) return Math.round(ticket.lines);
+    const m = String(ticket.selection || "").match(/[（(]\s*(\d+)\s*注/);
+    return m ? Math.max(1, Number(m[1])) : 1;
+  };
+  const lines = inferLines();
+  if (!raw || raw <= 0) return { lines, unitStake: 0, totalStake: 0 };
+
+  const minUnit = ticket.min_unit || 10;
+  const scale = Math.max(0.1, Number(bankroll || 1800) / 1800);
+  const baseUnit = raw / lines;
+  const unitStake = Math.max(minUnit, Math.round((baseUnit * scale) / 10) * 10);
+  return { lines, unitStake, totalStake: unitStake * lines };
 }
 
 function generateReplayFrames(race, finishOrder, finishGaps, seed) {

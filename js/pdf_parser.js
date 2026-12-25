@@ -68,6 +68,11 @@ function loadClassicScript(url) {
 async function getPdfJs() {
   if (!pdfjsCtxPromise) {
     pdfjsCtxPromise = (async () => {
+      if (window.pdfjsLib) {
+        const lib = window.pdfjsLib;
+        lib.GlobalWorkerOptions.workerSrc = window.__LOCAL_PDF_WORKER__ || PDFJS_V3_WORKER;
+        return { lib, cMapUrl: PDFJS_V3_CMAPS, version: 3 };
+      }
       if (typeof Promise.withResolvers !== "function") {
         Promise.withResolvers = function () {
           let resolve, reject;

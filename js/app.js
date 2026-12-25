@@ -1,5 +1,5 @@
 import { TrackRenderer } from "./track_renderer.js";
-import { enrichMeetingClient, simulateRaceClient, buildTicketsForMode, buildParlayRecommendations } from "./engine.js";
+import { enrichMeetingClient, simulateRaceClient, buildTicketsForMode, buildParlayRecommendations, calcTicketStakeInfo } from "./engine.js";
 import { parseHkjcPdfFile } from "./pdf_parser.js";
 import { exportBettingPlanPdf } from "./pdf_exporter.js";
 import {
@@ -274,16 +274,12 @@ function fmtClock(sec) {
   return `${m}:${s}`;
 }
 
+function getStakeInfo(ticket) {
+  return calcTicketStakeInfo(ticket, state.bankroll, state.risk);
+}
+
 function getStake(ticket) {
-  const scale = state.bankroll / 1800;
-  const raw =
-    state.risk === "conservative"
-      ? ticket.stake_conservative
-      : state.risk === "aggressive"
-      ? ticket.stake_aggressive
-      : ticket.stake_balanced;
-  if (!raw) return 0;
-  return Math.max(10, Math.round((raw * scale) / 10) * 10);
+  return getStakeInfo(ticket).totalStake;
 }
 
 function tagClass(tag) {
@@ -309,10 +305,9 @@ function runAllSimulations(meeting, { preferredRaceNo = null, isSavedUpload = fa
   state.oddsTrendsByRace = computeAllOddsTrends(meeting, state.oddsHistory);
 
   const enriched = enrichMeetingClient(meeting, state.oddsTrendsByRace);
-  const perRace = Math.max(100, Math.floor(state.bankroll / Math.max(1, enriched.races.length)));
   const sims = {};
   for (const r of enriched.races) {
-    sims[r.race_no] = simulateRaceClient(r, { numSimulations: 800, bankrollPerRace: perRace });
+    sims[r.race_no] = simulateRaceClient(r, { numSimulations: 800, bankrollPerRace: 200 });
   }
   state.meeting = enriched;
   state.simulations = sims;
@@ -612,7 +607,8 @@ function renderBetting(sim) {
 
   els.ticketsList.innerHTML = sim.tickets
     .map((t, idx) => {
-      const stake = getStake(t);
+      const sInfo = getStakeInfo(t);
+      const stake = sInfo.totalStake;
       total += stake;
       if (stake > 0) activeCount++;
       const tKey = `${meetingId}_R${sim.race_no}_${idx}`;
@@ -624,6 +620,12 @@ function renderBetting(sim) {
       const evStr = `${t.expected_ev >= 0 ? "+" : ""}${(t.expected_ev * 100).toFixed(1)}%`;
       const isIns = t.pool.includes("保險");
       const role = getTicketRoleInfo(t, idx);
+      const stakeLabel =
+        stake > 0
+          ? sInfo.lines > 1
+            ? `${sInfo.lines}注×$${sInfo.unitStake} = HK$${stake}`
+            : `HK$${stake}`
+          : "保守略過";
       return `
       <div class="ticket-card ${stake === 0 ? "skipped" : ""} ${isPlaced ? "is-placed" : ""}">
         <div class="t-top">
@@ -631,7 +633,7 @@ function renderBetting(sim) {
             <span class="pool-tag ${isIns ? "insurance" : ""}">${t.pool}</span>
             <span class="exp-role-pill ${role.cls}">${role.label}</span>
           </div>
-          <span class="t-stake">${stake > 0 ? `HK$${stake}` : "保守略過"}</span>
+          <span class="t-stake">${stakeLabel}</span>
         </div>
         <div class="t-sel">${t.selection}</div>
         <div class="t-rat">💬 神哥點評：${t.rationale}</div>

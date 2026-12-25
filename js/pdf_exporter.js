@@ -440,6 +440,8 @@ export async function exportBettingPlanPdf({ meeting, simulations, parlays, bank
     // Active Tickets
     for (const t of activeTickets) {
       const stake = getStakeFn(t);
+      const tLines = t.lines && t.lines > 1 ? t.lines : 1;
+      const stakeLabel = tLines > 1 ? `${tLines}注×$${Math.round(stake / tLines)} = HK$${stake}` : `HK$${stake}`;
       const evStr = `${t.expected_ev >= 0 ? "+" : ""}${(t.expected_ev * 100).toFixed(1)}%`;
 
       const isIns = t.pool.includes("保險");
@@ -457,8 +459,8 @@ export async function exportBettingPlanPdf({ meeting, simulations, parlays, bank
 
       ctx.textAlign = "right";
       ctx.fillStyle = "#b45309";
-      ctx.font = `800 18px ${MONO}`;
-      ctx.fillText(`HK$${stake}`, PW - M - 16, ry + 20);
+      ctx.font = `800 16px ${MONO}`;
+      ctx.fillText(stakeLabel, PW - M - 16, ry + 20);
       ctx.textAlign = "left";
 
       ctx.fillStyle = "#64748b";
