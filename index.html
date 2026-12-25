@@ -401,7 +401,7 @@ body {
   left: 0; right: 0; bottom: 0;
   z-index: 40;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   background: rgba(6, 18, 14, 0.97);
   border-top: 1px solid var(--border);
   padding: 6px 6px calc(6px + env(safe-area-inset-bottom, 0px));
@@ -803,6 +803,161 @@ body {
 .r-pill.is-soon { border-color: rgba(250, 204, 21, 0.65); }
 .r-pill.is-urgent { border-color: #f87171; background: rgba(127, 29, 29, 0.32); }
 
+/* Exotic Pool Tags (單T / 四連環) */
+.pool-tag.exotic { background: rgba(168, 85, 247, 0.24); color: #e9d5ff; }
+.nav-badge.ledger-badge { background: #10b981; color: #041f16; animation: none; }
+
+/* Betting Ledger & Settlement (賬簿與結算) */
+.ledger-hero {
+  background: linear-gradient(155deg, #0b291f, var(--card));
+  border: 1px solid var(--border-gold);
+}
+.ledger-kpis {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+@media (min-width: 520px) {
+  .ledger-kpis { grid-template-columns: repeat(4, 1fr); }
+}
+.lkpi {
+  background: rgba(0, 0, 0, 0.3);
+  border: 1px solid rgba(52, 211, 153, 0.16);
+  border-radius: 10px;
+  padding: 8px 10px;
+  text-align: center;
+}
+.lkpi span { display: block; font-size: 0.68rem; color: var(--muted); margin-bottom: 2px; }
+.lkpi strong { font-size: 0.96rem; font-weight: 900; }
+.pnl-pos { color: #4ade80 !important; }
+.pnl-neg { color: #f87171 !important; }
+
+.manual-bet-form {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed rgba(250, 204, 21, 0.3);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.mbf-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+@media (max-width: 440px) {
+  .mbf-grid { grid-template-columns: repeat(2, 1fr); }
+}
+.manual-bet-form label { display: flex; flex-direction: column; gap: 3px; font-size: 0.7rem; color: var(--muted); }
+.manual-bet-form input, .manual-bet-form select {
+  background: #06100c;
+  border: 1px solid var(--border);
+  color: #f8fafc;
+  border-radius: 8px;
+  padding: 6px 8px;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.mbf-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+
+.ledger-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.lf-pills {
+  display: flex;
+  flex: 1;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 3px;
+  gap: 3px;
+}
+.lf-btn {
+  flex: 1;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-weight: 800;
+  padding: 5px 4px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.lf-btn.active { background: #059669; color: #fff; }
+
+.ledger-list { display: flex; flex-direction: column; gap: 12px; }
+.ledger-day-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  background: rgba(250, 204, 21, 0.1);
+  border: 1px solid rgba(250, 204, 21, 0.25);
+  border-radius: 9px;
+  margin-bottom: 7px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #fef08a;
+}
+.ledger-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+}
+.ledger-card.st-win { border-color: rgba(74, 222, 128, 0.55); background: linear-gradient(155deg, rgba(6, 78, 59, 0.35), var(--card)); }
+.ledger-card.st-lose { opacity: 0.78; border-color: rgba(248, 113, 113, 0.32); }
+.ledger-card.st-refund { border-color: rgba(148, 163, 184, 0.38); }
+.lc-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 5px; }
+.lc-left { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.lc-status { font-size: 0.7rem; font-weight: 900; padding: 2px 8px; border-radius: 999px; }
+.lc-st-pending { background: rgba(250, 204, 21, 0.2); color: #fde047; }
+.lc-st-win { background: rgba(34, 197, 94, 0.25); color: #4ade80; }
+.lc-st-lose { background: rgba(239, 68, 68, 0.22); color: #fca5a5; }
+.lc-st-refund { background: rgba(148, 163, 184, 0.22); color: #cbd5e1; }
+.lc-sel { font-size: 0.9rem; font-weight: 800; color: #f8fafc; margin-bottom: 4px; }
+.lc-meta { display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--muted); margin-bottom: 7px; }
+.lc-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.lc-btn {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: #e2e8f0;
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 5px 9px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.lc-btn.win { background: rgba(16, 185, 129, 0.22); border-color: #34d399; color: #6ee7b7; }
+.lc-btn.lose { background: rgba(239, 68, 68, 0.18); border-color: rgba(248, 113, 113, 0.5); color: #fca5a5; }
+.lc-win-box {
+  margin-top: 8px;
+  padding: 8px;
+  border-radius: 9px;
+  background: rgba(6, 78, 59, 0.35);
+  border: 1px solid rgba(52, 211, 153, 0.45);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.lc-win-box input {
+  width: 110px;
+  background: #05110d;
+  border: 1px solid var(--gold);
+  color: var(--gold);
+  font-weight: 900;
+  border-radius: 7px;
+  padding: 5px 8px;
+  font-size: 0.85rem;
+}
+
 </style>
 </head>
 <body>
@@ -909,6 +1064,7 @@ body {
           <div class="exp-ask-label">💬 有咩想問神哥？（撳一下即刻答你）</div>
           <div id="expertAskChips" class="exp-ask-chips">
             <button class="ask-chip" data-topic="how_to_bet">🎯 今場點買最穩？</button>
+            <button class="ask-chip" data-topic="exotic_trio_f4">🏆 單T／四連環點揀？</button>
             <button class="ask-chip" data-topic="dark_horse">🐎 邊隻冷門值搏？</button>
             <button class="ask-chip" data-topic="pace_draw">📊 步速檔位點睇？</button>
             <button class="ask-chip" data-topic="odds_money">🔥 有冇大戶落飛？</button>
@@ -1046,6 +1202,80 @@ body {
 
       <p class="disclaimer">⚠️ 模擬與期望值分析僅供研究與娛樂參考，請理性投注。</p>
     </section>
+
+    <!-- TAB 5: 投注賬簿與結算 -->
+    <section id="tabLedger" class="tab-panel">
+      <div class="panel-card ledger-hero">
+        <div class="panel-head" style="margin-bottom:8px;">
+          <h3>📒 我的投注賬簿與結算</h3>
+          <div style="display:flex;gap:6px;">
+            <button id="toggleManualBetBtn" class="odds-mini-btn">➕ 手動記飛</button>
+            <button id="exportLedgerCsvBtn" class="odds-mini-btn">📥 匯出 CSV</button>
+          </div>
+        </div>
+        <div class="ledger-kpis">
+          <div class="lkpi"><span>總投注</span><strong id="lTotalStake" class="mono">HK$0</strong></div>
+          <div class="lkpi"><span>總派彩</span><strong id="lTotalPayout" class="mono" style="color:#facc15;">HK$0</strong></div>
+          <div class="lkpi"><span>淨盈虧</span><strong id="lNetProfit" class="mono">HK$0</strong></div>
+          <div class="lkpi"><span>ROI / 勝率</span><strong id="lRoiWin" class="mono">0% / 0%</strong></div>
+        </div>
+        <div id="lPendingLine" class="muted-xs" style="margin-top:8px;">⏳ 待結算：0 筆（HK$0）｜喺「專家神哥」撳「📝 落飛入賬」就會自動記落嚟</div>
+
+        <!-- Collapsible Manual Bet Form -->
+        <div id="manualBetForm" class="manual-bet-form hidden">
+          <div class="mbf-grid">
+            <label>
+              <span>場次</span>
+              <input id="mbRaceNo" type="number" min="0" max="14" value="1" />
+            </label>
+            <label>
+              <span>彩池</span>
+              <select id="mbPool">
+                <option value="獨贏 WIN">獨贏 WIN</option>
+                <option value="位置 PLA">位置 PLA</option>
+                <option value="連贏 QIN" selected>連贏 QIN</option>
+                <option value="位置Q QPL">位置Q QPL</option>
+                <option value="單T TRI">單T TRI</option>
+                <option value="四連環 F-F">四連環 F-F</option>
+                <option value="三重彩 TCE">三重彩 TCE</option>
+                <option value="過關 All-Up">過關 All-Up</option>
+              </select>
+            </label>
+            <label>
+              <span>注數</span>
+              <input id="mbLines" type="number" min="1" max="500" value="1" />
+            </label>
+            <label>
+              <span>每注 HK$</span>
+              <input id="mbUnit" type="number" min="10" max="50000" step="10" value="10" />
+            </label>
+          </div>
+          <label class="mbf-full">
+            <span>投注組合（例如：2號 萬里雲 膽拖 1, 3, 7 號）</span>
+            <input id="mbSelection" type="text" placeholder="輸入馬號／組合..." />
+          </label>
+          <div class="mbf-foot">
+            <span class="muted-xs">自動計算總注碼：<strong id="mbCalcTotal" style="color:#facc15;">HK$10</strong></span>
+            <button id="saveManualBetBtn" class="btn btn-emerald" style="padding:7px 14px;">✅ 記落賬簿</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Ledger Filters -->
+      <div class="ledger-filters">
+        <select id="ledgerDateFilter" class="speed-sel" aria-label="篩選賽日">
+          <option value="all">📅 全部賽日</option>
+        </select>
+        <div class="lf-pills" id="ledgerStatusFilter">
+          <button class="lf-btn active" data-st="all">全部</button>
+          <button class="lf-btn" data-st="pending">⏳ 未結算</button>
+          <button class="lf-btn" data-st="win">🎉 中彩</button>
+          <button class="lf-btn" data-st="lose">❌ 未中</button>
+        </div>
+      </div>
+
+      <div id="ledgerList" class="ledger-list"></div>
+    </section>
   </main>
 
   <!-- Floating Pre-Race Expert Callout Toast (cross-tab) -->
@@ -1088,6 +1318,13 @@ body {
     <button class="nav-item" data-tab="tabDaily">
       <span class="nav-ico">📋</span>
       <span>全日計劃</span>
+    </button>
+    <button class="nav-item" data-tab="tabLedger">
+      <span class="nav-ico-wrap">
+        <span class="nav-ico">📒</span>
+        <span id="navLedgerBadge" class="nav-badge ledger-badge hidden">0</span>
+      </span>
+      <span>賬簿結算</span>
     </button>
   </nav>
 
@@ -3795,7 +4032,7 @@ function classifyRaceBetMode(race, standings) {
   };
 }
 
-function buildTicketsForMode(standings, pairQ, numSim, bankrollPerRace, race, modeOverride = "auto") {
+function buildTicketsForMode(standings, pairQ, numSim, bankrollPerRace, race, modeOverride = "auto", exoticStats = null) {
   const autoInfo = classifyRaceBetMode(race, standings);
   if (!standings || standings.length < 4) {
     return { tickets: [], modeInfo: autoInfo, activeMode: autoInfo.mode, banker: standings?.[0] || null };
@@ -3873,6 +4110,60 @@ function buildTicketsForMode(standings, pairQ, numSim, bankrollPerRace, race, mo
       byRel[3].number,
     ]),
   ].slice(0, 4);
+
+  // Build 4 legs for Trio / First-4 banker formulas (3 core legs + best dark/top4 horse!)
+  const byTop4 = [...standings].sort((a, b) => b.top4_prob - a.top4_prob || b.place_prob - a.place_prob);
+  const legs4 = [
+    ...new Set([
+      ...legs3,
+      ...byTop4.filter((s) => s.number !== banker.number).map((s) => s.number),
+    ]),
+  ].slice(0, 4);
+
+  // Build 5-horse box for Trio / First-4 (top 4 box + best top4 / secondDark horse!)
+  const box5Nums = [
+    ...new Set([
+      ...box4Nums,
+      secondDark?.number,
+      ...byTop4.map((s) => s.number),
+    ].filter(Boolean)),
+  ].slice(0, 5);
+
+  // Exact Monte Carlo hit-rate evaluator for Trio (單T) and First-4 (四連環)
+  const evalExoticHitProb = (countsMap, poolSet, reqSize, bankerNum = null) => {
+    if (!countsMap || !Object.keys(countsMap).length) {
+      // Fallback analytic estimate if countsMap not provided
+      const members = [...poolSet].map((n) => standings.find((s) => s.number === n)).filter(Boolean);
+      const avgP = members.reduce((a, m) => a + (reqSize === 3 ? m.place_prob : m.top4_prob), 0) / Math.max(1, members.length);
+      return Math.round(Math.min(48, Math.max(4, avgP * (reqSize === 3 ? 0.55 : 0.32))) * 10) / 10;
+    }
+    let hits = 0;
+    for (const [key, cnt] of Object.entries(countsMap)) {
+      const nums = key.split("-").map(Number);
+      if (nums.length < reqSize) continue;
+      if (bankerNum !== null && !nums.includes(bankerNum)) continue;
+      if (nums.every((n) => poolSet.has(n))) hits += cnt;
+    }
+    return Math.round((hits / Math.max(1, numSim || 800)) * 1000) / 10;
+  };
+
+  const getTopExoticCombos = (countsMap, topN = 3) => {
+    if (!countsMap) return [];
+    return Object.entries(countsMap)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, topN)
+      .map(([k, cnt]) => ({
+        horses: k.split("-").map(Number),
+        prob: Math.round((cnt / Math.max(1, numSim || 800)) * 1000) / 10,
+      }));
+  };
+
+  const trioPoolSet = new Set(activeMode === "banker" ? [banker.number, ...legs4] : activeMode === "hybrid" ? box4Nums : box5Nums);
+  const f4PoolSet = new Set(activeMode === "banker" ? [banker.number, ...legs4] : box5Nums);
+  const trioHitProb = evalExoticHitProb(exoticStats?.trioCounts, trioPoolSet, 3, activeMode === "banker" ? banker.number : null);
+  const f4HitProb = evalExoticHitProb(exoticStats?.f4Counts, f4PoolSet, 4, activeMode === "banker" ? banker.number : null);
+  const trioEv = Math.round(((trioHitProb / 100) * (activeMode === "box" ? 6.8 : 5.4) - 1) * 1000) / 1000;
+  const f4Ev = Math.round(((f4HitProb / 100) * 10.5 - 1) * 1000) / 1000;
 
   let bestQProb = 0.08;
   for (const cnt of Object.values(pairQ || {})) {
@@ -3962,6 +4253,32 @@ function buildTicketsForMode(standings, pairQ, numSim, bankrollPerRace, race, mo
         rationale: `「保險飛」策略：用少少注碼互串其餘 3 隻腳（${legs3.join(", ")}號），萬一隻熱門膽走樣、兩隻腳包辦前名都唔會全軍覆沒！`,
       },
       {
+        pool: "單T TRI（穩膽拖4腳）",
+        selection: `${banker.number}號 ${banker.name_zh} 膽拖 ${legs4.join(", ")} 號（6注）`,
+        horses: [banker.number, ...legs4],
+        lines: 6,
+        min_unit: 10,
+        confidence: "高（單T穩陣）",
+        expected_ev: trioEv,
+        stake_conservative: 0,
+        stake_balanced: 60,
+        stake_aggressive: 120,
+        rationale: `單T唔使計名次順序！以穩膽 ${banker.number}號 拖 4 隻實力＋半冷腳（${legs4.join(", ")}號），800次模擬命中率達 ${trioHitProb}%，C(4,2) 僅 6 注高性價比。`,
+      },
+      {
+        pool: "四連環 F-F（穩膽拖4腳）",
+        selection: `${banker.number}號 ${banker.name_zh} 膽拖 ${legs4.join(", ")} 號（4注）`,
+        horses: [banker.number, ...legs4],
+        lines: 4,
+        min_unit: 10,
+        confidence: "中高（小注搏大）",
+        expected_ev: f4Ev,
+        stake_conservative: 0,
+        stake_balanced: 40,
+        stake_aggressive: 80,
+        rationale: `四連環只需前四名中晒（唔計順序）！1 膽拖 4 腳 C(4,3) 只需 4 注（$40起），模擬命中率 ${f4HitProb}%，包含冷門第四名腳博靚派彩。`,
+      },
+      {
         pool: "三重彩 TCE",
         selection: `${banker.number}號 單膽複式拖 ${legs3.join(", ")} 號（6注）`,
         horses: [banker.number, ...legs3],
@@ -4029,6 +4346,32 @@ function buildTicketsForMode(standings, pairQ, numSim, bankrollPerRace, race, mo
         stake_balanced: 30,
         stake_aggressive: roundStake(unit * 1.0) * 3,
         rationale: `折衷保險機制：用小注買其餘 3 隻腳（${legs3.join(", ")}號）互串，即使主膽失準、「中腳唔中膽」依然有保險派彩回本！`,
+      },
+      {
+        pool: "單T TRI（4駒複式）",
+        selection: `${box4Nums.join(", ")} 號 四駒複式互串（4注）`,
+        horses: box4Nums,
+        lines: 4,
+        min_unit: 10,
+        confidence: "高（只需4注）",
+        expected_ev: trioEv,
+        stake_conservative: 40,
+        stake_balanced: 40,
+        stake_aggressive: 80,
+        rationale: `折衷場最抵買單T陣式！4 隻心水任中 3 隻入三甲即收錢，C(4,3) 只需 4 注（$40起），模擬命中率 ${trioHitProb}%。`,
+      },
+      {
+        pool: "四連環 F-F（5駒複式）",
+        selection: `${box5Nums.join(", ")} 號 五駒複式互串（5注）`,
+        horses: box5Nums,
+        lines: 5,
+        min_unit: 10,
+        confidence: "中（高值搏）",
+        expected_ev: f4Ev,
+        stake_conservative: 0,
+        stake_balanced: 50,
+        stake_aggressive: 100,
+        rationale: `5 駒複式買四連環 C(5,4) 竟然只需 5 注（$50起）！5 隻入面有 4 隻跑入前四即中，模擬命中率 ${f4HitProb}%，最啱防冷馬攝第四。`,
       },
       {
         pool: "三重彩 TCE（雙膽複式）",
@@ -4104,6 +4447,32 @@ function buildTicketsForMode(standings, pairQ, numSim, bankrollPerRace, race, mo
         rationale: `混戰場次獨贏僅作小注冷搏，主力資金集中喺上面 4 駒互串複式。`,
       },
       {
+        pool: "單T TRI（5駒複式防冷）",
+        selection: `${box5Nums.join(", ")} 號 五駒複式互串（10注）`,
+        horses: box5Nums,
+        lines: 10,
+        min_unit: 10,
+        confidence: "中（混戰包冷）",
+        expected_ev: trioEv,
+        stake_conservative: 0,
+        stake_balanced: 100,
+        stake_aggressive: 100,
+        rationale: `混戰場單T用 5 駒複式（C(5,3)=10注）覆蓋前列＋兩隻半冷腳，任何 3 隻入三甲即贏（模擬命中率 ${trioHitProb}%），派彩往往相當肥美！`,
+      },
+      {
+        pool: "四連環 F-F（5駒複式搏冷）",
+        selection: `${box5Nums.join(", ")} 號 五駒複式互串（5注）`,
+        horses: box5Nums,
+        lines: 5,
+        min_unit: 10,
+        confidence: "搏冷（僅5注）",
+        expected_ev: f4Ev,
+        stake_conservative: 0,
+        stake_balanced: 50,
+        stake_aggressive: 100,
+        rationale: `四連環 5 駒互串只需 5 注（$50起）！模擬命中率 ${f4HitProb}%，混戰場爆冷派彩極具爆發力，刀仔鋸大樹首選。`,
+      },
+      {
         pool: "三重彩 TCE（4駒複式小額）",
         selection: `${box4Nums.join(", ")} 號 雙膽／四駒互串覆蓋（12注）`,
         horses: box4Nums,
@@ -4119,7 +4488,26 @@ function buildTicketsForMode(standings, pairQ, numSim, bankrollPerRace, race, mo
     ];
   }
 
-  return { tickets, modeInfo, activeMode, banker };
+  const exoticAnalysis = {
+    trio: {
+      mode: activeMode,
+      banker: activeMode === "banker" ? banker.number : null,
+      horses: [...trioPoolSet],
+      lines: activeMode === "banker" ? 6 : activeMode === "hybrid" ? 4 : 10,
+      hit_prob: trioHitProb,
+      top_combos: getTopExoticCombos(exoticStats?.trioCounts, 3),
+    },
+    first4: {
+      mode: activeMode,
+      banker: activeMode === "banker" ? banker.number : null,
+      horses: [...f4PoolSet],
+      lines: activeMode === "banker" ? 4 : 5,
+      hit_prob: f4HitProb,
+      top_combos: getTopExoticCombos(exoticStats?.f4Counts, 3),
+    },
+  };
+
+  return { tickets, modeInfo, activeMode, banker, exoticAnalysis };
 }
 
 /**
@@ -4307,7 +4695,7 @@ function simulateRaceClient(race, { numSimulations = 800, bankrollPerRace = 200,
     commentMap[h.number] = res.comment;
   }
 
-  const wins = {}, top2 = {}, top3 = {}, top4 = {}, pairQ = {};
+  const wins = {}, top2 = {}, top3 = {}, top4 = {}, pairQ = {}, trioCounts = {}, f4Counts = {};
   for (const h of horses) {
     wins[h.number] = 0;
     top2[h.number] = 0;
@@ -4342,6 +4730,14 @@ function simulateRaceClient(race, { numSimulations = 800, bankrollPerRace = 200,
 
     const qKey = `${Math.min(order[0], order[1])}-${Math.max(order[0], order[1])}`;
     pairQ[qKey] = (pairQ[qKey] || 0) + 1;
+    if (order.length >= 3) {
+      const tKey = order.slice(0, 3).sort((a, b) => a - b).join("-");
+      trioCounts[tKey] = (trioCounts[tKey] || 0) + 1;
+    }
+    if (order.length >= 4) {
+      const f4Key = order.slice(0, 4).sort((a, b) => a - b).join("-");
+      f4Counts[f4Key] = (f4Counts[f4Key] || 0) + 1;
+    }
 
     if (i < 120) {
       const gaps = {};
@@ -4419,13 +4815,14 @@ function simulateRaceClient(race, { numSimulations = 800, bankrollPerRace = 200,
   }
 
   const { duration, frames, replayFinish } = generateReplayFrames(race, repRun.order, repRun.gaps, replaySeed);
-  const { tickets, modeInfo, activeMode, banker } = buildTicketsForMode(
+  const { tickets, modeInfo, activeMode, banker, exoticAnalysis } = buildTicketsForMode(
     standings,
     pairQ,
     numSimulations,
     bankrollPerRace,
     race,
-    "auto"
+    "auto",
+    { trioCounts, f4Counts }
   );
   const isTightRace = activeMode === "box";
   const p1 = standings[0], p2 = standings[1], p3 = standings[2];
@@ -4447,6 +4844,9 @@ function simulateRaceClient(race, { numSimulations = 800, bankrollPerRace = 200,
     bet_mode: activeMode,
     bet_mode_info: modeInfo,
     pair_q: pairQ,
+    trio_counts: trioCounts,
+    f4_counts: f4Counts,
+    exotic_analysis: exoticAnalysis,
     bankroll_per_race: bankrollPerRace,
     num_simulations: numSimulations,
     seed: replaySeed,
@@ -6642,6 +7042,37 @@ function answerExpertQuestion(topic, { sim, race, trend, getStakeFn, risk = "bal
     return `我啱啱幫你𥄫實咗第 ${sim.race_no} 場盤口（已追蹤 ${trend.snapCount} 個時段）：\n\n${lines.join("\n")}`;
   }
 
+  if (topic === "exotic_trio_f4") {
+    const ex = sim.exotic_analysis;
+    const trioTicket = (sim.tickets || []).find((t) => t.pool.includes("單T"));
+    const f4Ticket = (sim.tickets || []).find((t) => t.pool.includes("四連環"));
+    const metaMap = new Map(sim.standings.map((s) => [s.number, s]));
+    const fmtCombo = (arr) => arr.map((n) => `${n}號${metaMap.get(n)?.name_zh || ""}`).join(" + ");
+
+    const trioStake = trioTicket ? getStakeFn(trioTicket) : 0;
+    const f4Stake = f4Ticket ? getStakeFn(f4Ticket) : 0;
+    const topTrioTxt = (ex?.trio?.top_combos || [])
+      .slice(0, 2)
+      .map((c, i) => `  • 熱門組合${i + 1}：${fmtCombo(c.horses)}（${c.prob}%）`)
+      .join("\n");
+    const topF4Txt = (ex?.first4?.top_combos || [])
+      .slice(0, 2)
+      .map((c, i) => `  • 前四組合${i + 1}：${fmtCombo(c.horses)}（${c.prob}%）`)
+      .join("\n");
+
+    return (
+      `🏆 【單T 實戰拆局】\n` +
+      `推薦買法：${trioTicket?.selection || "暫無"}（${trioStake > 0 ? formatStakeDetail(trioTicket, trioStake) : "保守略過"}）\n` +
+      `800次模擬命中率：約 ${ex?.trio?.hit_prob ?? "--"}%（唔使計次序，容錯率比三重彩高 6 倍！）\n` +
+      (topTrioTxt ? `${topTrioTxt}\n` : "") +
+      `\n🎯 【四連環 實戰拆局】\n` +
+      `推薦買法：${f4Ticket?.selection || "暫無"}（${f4Stake > 0 ? formatStakeDetail(f4Ticket, f4Stake) : "保守略過"}）\n` +
+      `800次模擬命中率：約 ${ex?.first4?.hit_prob ?? "--"}%（4–5 注本小利大，專捉冷門第四名！）\n` +
+      (topF4Txt ? `${topF4Txt}\n` : "") +
+      `\n神哥心得：單T同四連環最忌淨揀大熱，我已經幫你配咗最值搏半冷腳落去，一中就有靚分紅！`
+    );
+  }
+
   if (topic === "traps") {
     const traps = [];
     const vetHorses = sim.standings.slice(0, 7).filter((s) => s.vet_flag);
@@ -6755,6 +7186,288 @@ function sendBrowserNotification(title, body) {
   } catch {}
 }
 
+/**
+ * 📒 HKJC 投注賬簿與結算管理模組 (v3.2 — Mobile Web + Desktop eWin Extension Shared)
+ * Supports:
+ * - Persistent storage (chrome.storage.local in Extension, localStorage in Web/Mobile App)
+ * - 1-tap recording from 神哥 recommended tickets & parlays + manual custom bet entry
+ * - Full settlement workflow: 🎉 中彩 (with exact HK$ payout), ❌ 未中, ↩️ 退款, ↺ 改返未結算
+ * - 1-click batch settle ("同場其餘未結算一鍵標為未中")
+ * - Live P&L, ROI %, Win Rate %, Pending Stake & per-race-day grouping
+ * - UTF-8 BOM CSV export (Excel-friendly Traditional Chinese)
+ */
+
+const LEDGER_STORAGE_KEY = "hkjc_bet_ledger_v1";
+
+function _hasChromeLedgerStore() {
+  return typeof chrome !== "undefined" && Boolean(chrome?.storage?.local);
+}
+
+async function loadLedgerEntries() {
+  if (_hasChromeLedgerStore()) {
+    return new Promise((resolve) => {
+      chrome.storage.local.get([LEDGER_STORAGE_KEY], (res) => {
+        const list = res?.[LEDGER_STORAGE_KEY];
+        resolve(Array.isArray(list) ? list : []);
+      });
+    });
+  }
+  try {
+    const raw = localStorage.getItem(LEDGER_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+async function saveLedgerEntries(entries) {
+  const safe = Array.isArray(entries) ? entries.slice(0, 600) : [];
+  if (_hasChromeLedgerStore()) {
+    return new Promise((resolve) => {
+      chrome.storage.local.set({ [LEDGER_STORAGE_KEY]: safe }, () => resolve(safe));
+    });
+  }
+  try {
+    localStorage.setItem(LEDGER_STORAGE_KEY, JSON.stringify(safe));
+  } catch (e) {
+    console.warn("Failed saving ledger:", e);
+  }
+  return safe;
+}
+
+function createLedgerEntry({
+  date = "",
+  venue = "沙田",
+  raceNo = 1,
+  raceName = "",
+  pool = "連贏 QIN",
+  selection = "",
+  lines = 1,
+  unitStake = 10,
+  stake = 10,
+  sourceKey = "",
+  note = "",
+}) {
+  const cleanLines = Math.max(1, Math.round(Number(lines) || 1));
+  const cleanStake = Math.max(10, Math.round(Number(stake) || cleanLines * 10));
+  const cleanUnit = Math.max(10, Math.round(Number(unitStake) || cleanStake / cleanLines));
+  return {
+    id: `bet_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    createdAt: Date.now(),
+    settledAt: null,
+    date: date || new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10),
+    venue: venue || "沙田",
+    raceNo: Number(raceNo) || 0,
+    raceName: raceName || "",
+    pool: String(pool || "投注").split("（")[0].trim(),
+    poolFull: String(pool || "投注"),
+    selection: String(selection || "").trim(),
+    lines: cleanLines,
+    unitStake: cleanUnit,
+    stake: cleanStake,
+    status: "pending", // pending | win | lose | refund
+    payout: 0,
+    sourceKey: sourceKey || "",
+    note: note || "",
+  };
+}
+
+function findLedgerBySourceKey(entries, sourceKey) {
+  if (!sourceKey || !Array.isArray(entries)) return null;
+  return entries.find((e) => e.sourceKey === sourceKey) || null;
+}
+
+function toggleTicketInLedger(entries, payload) {
+  const list = [...(entries || [])];
+  const existingIdx = payload.sourceKey
+    ? list.findIndex((e) => e.sourceKey === payload.sourceKey)
+    : -1;
+  if (existingIdx >= 0) {
+    // Only toggle-remove if still unsettled; if already settled, keep record safe!
+    if (list[existingIdx].status === "pending") {
+      list.splice(existingIdx, 1);
+      return { entries: list, action: "removed" };
+    }
+    return { entries: list, action: "already_settled", entry: list[existingIdx] };
+  }
+  const entry = createLedgerEntry(payload);
+  list.unshift(entry);
+  return { entries: list, action: "added", entry };
+}
+
+function addManualLedgerEntry(entries, payload) {
+  const list = [...(entries || [])];
+  const entry = createLedgerEntry(payload);
+  list.unshift(entry);
+  return { entries: list, entry };
+}
+
+function settleLedgerEntry(entries, id, { status, payout = 0 }) {
+  return (entries || []).map((e) => {
+    if (e.id !== id) return e;
+    if (status === "win") {
+      const cleanPayout = Math.max(0, Math.round(Number(payout) * 10) / 10);
+      return { ...e, status: "win", payout: cleanPayout, settledAt: Date.now() };
+    }
+    if (status === "lose") {
+      return { ...e, status: "lose", payout: 0, settledAt: Date.now() };
+    }
+    if (status === "refund") {
+      return { ...e, status: "refund", payout: e.stake, settledAt: Date.now() };
+    }
+    return { ...e, status: "pending", payout: 0, settledAt: null };
+  });
+}
+
+function settleRaceRemainingAsLose(entries, { date, raceNo }) {
+  let count = 0;
+  const next = (entries || []).map((e) => {
+    if (e.status === "pending" && e.date === date && Number(e.raceNo) === Number(raceNo)) {
+      count++;
+      return { ...e, status: "lose", payout: 0, settledAt: Date.now() };
+    }
+    return e;
+  });
+  return { entries: next, settledCount: count };
+}
+
+function deleteLedgerEntry(entries, id) {
+  return (entries || []).filter((e) => e.id !== id);
+}
+
+function computeLedgerStats(entries, { filterDate = "all", filterStatus = "all" } = {}) {
+  const all = Array.isArray(entries) ? entries : [];
+  const dateFiltered = filterDate && filterDate !== "all" ? all.filter((e) => e.date === filterDate) : all;
+  const visible =
+    filterStatus && filterStatus !== "all"
+      ? dateFiltered.filter((e) => e.status === filterStatus)
+      : dateFiltered;
+
+  let totalStake = 0;
+  let settledStake = 0;
+  let pendingStake = 0;
+  let totalPayout = 0;
+  let winCount = 0;
+  let loseCount = 0;
+  let refundCount = 0;
+  let pendingCount = 0;
+
+  for (const e of dateFiltered) {
+    totalStake += e.stake || 0;
+    if (e.status === "pending") {
+      pendingStake += e.stake || 0;
+      pendingCount++;
+    } else {
+      settledStake += e.stake || 0;
+      totalPayout += e.payout || 0;
+      if (e.status === "win") winCount++;
+      else if (e.status === "lose") loseCount++;
+      else if (e.status === "refund") refundCount++;
+    }
+  }
+
+  const settledCount = winCount + loseCount + refundCount;
+  const netProfit = Math.round((totalPayout - settledStake) * 10) / 10;
+  const roiPct = settledStake > 0 ? Math.round((netProfit / settledStake) * 1000) / 10 : 0;
+  const decidedCount = winCount + loseCount;
+  const winRatePct = decidedCount > 0 ? Math.round((winCount / decidedCount) * 1000) / 10 : 0;
+
+  // Group visible entries by Date -> RaceNo
+  const dayMap = new Map();
+  for (const e of visible) {
+    const dk = `${e.date}|${e.venue}`;
+    if (!dayMap.has(dk)) {
+      dayMap.set(dk, {
+        date: e.date,
+        venue: e.venue,
+        totalStake: 0,
+        settledStake: 0,
+        totalPayout: 0,
+        pendingCount: 0,
+        entries: [],
+      });
+    }
+    const g = dayMap.get(dk);
+    g.entries.push(e);
+    g.totalStake += e.stake || 0;
+    if (e.status === "pending") g.pendingCount++;
+    else {
+      g.settledStake += e.stake || 0;
+      g.totalPayout += e.payout || 0;
+    }
+  }
+
+  const byDay = [...dayMap.values()]
+    .map((g) => ({
+      ...g,
+      netProfit: Math.round((g.totalPayout - g.settledStake) * 10) / 10,
+      entries: g.entries.sort((a, b) => (a.raceNo || 99) - (b.raceNo || 99) || b.createdAt - a.createdAt),
+    }))
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)));
+
+  const uniqueDates = [...new Set(all.map((e) => e.date).filter(Boolean))].sort((a, b) => b.localeCompare(a));
+
+  return {
+    count: dateFiltered.length,
+    visibleCount: visible.length,
+    settledCount,
+    pendingCount,
+    winCount,
+    loseCount,
+    refundCount,
+    totalStake,
+    settledStake,
+    pendingStake,
+    totalPayout: Math.round(totalPayout * 10) / 10,
+    netProfit,
+    roiPct,
+    winRatePct,
+    byDay,
+    uniqueDates,
+  };
+}
+
+function exportLedgerCsv(entries) {
+  const statusMap = { pending: "未結算", win: "中彩", lose: "未中", refund: "退款" };
+  const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const headers = ["日期", "馬場", "場次", "賽事名稱", "彩池", "投注組合", "注數", "每注(HK$)", "總注碼(HK$)", "狀態", "派彩(HK$)", "淨盈虧(HK$)"];
+  const rows = (entries || []).map((e) => {
+    const net = e.status === "pending" ? "" : Math.round(((e.payout || 0) - (e.stake || 0)) * 10) / 10;
+    return [
+      e.date,
+      e.venue,
+      e.raceNo > 0 ? `R${e.raceNo}` : "過關",
+      e.raceName,
+      e.pool,
+      e.selection,
+      e.lines,
+      e.unitStake,
+      e.stake,
+      statusMap[e.status] || e.status,
+      e.status === "pending" ? "" : e.payout || 0,
+      net,
+    ]
+      .map(esc)
+      .join(",");
+  });
+  const csv = "\uFEFF" + [headers.map(esc).join(","), ...rows].join("\r\n");
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  const stamp = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+  a.href = url;
+  a.download = `HKJC_神哥投注賬簿_${stamp}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => {
+    a.remove();
+    URL.revokeObjectURL(url);
+  }, 500);
+}
+
+
 
 
 
@@ -6786,6 +7499,10 @@ const state = {
   activeToast: null, // { raceNo, stageKey }
   expertChatByRace: {},
   placedTickets: {}, // key: `${meetingId}_R${raceNo}_${idx}` -> true
+  ledgerEntries: [],
+  ledgerFilterDate: "all",
+  ledgerFilterStatus: "all",
+  ledgerSettlingId: null,
   isSpeaking: false,
   lastVoiceText: "",
   scheduleTimerId: null,
@@ -6870,6 +7587,26 @@ const els = {
   eatOddsBtn: $("eatOddsBtn"),
   eatVoiceBtn: $("eatVoiceBtn"),
   navExpertBadge: $("navExpertBadge"),
+  navLedgerBadge: $("navLedgerBadge"),
+  // Betting Ledger DOM
+  lTotalStake: $("lTotalStake"),
+  lTotalPayout: $("lTotalPayout"),
+  lNetProfit: $("lNetProfit"),
+  lRoiWin: $("lRoiWin"),
+  lPendingLine: $("lPendingLine"),
+  toggleManualBetBtn: $("toggleManualBetBtn"),
+  exportLedgerCsvBtn: $("exportLedgerCsvBtn"),
+  manualBetForm: $("manualBetForm"),
+  mbRaceNo: $("mbRaceNo"),
+  mbPool: $("mbPool"),
+  mbLines: $("mbLines"),
+  mbUnit: $("mbUnit"),
+  mbSelection: $("mbSelection"),
+  mbCalcTotal: $("mbCalcTotal"),
+  saveManualBetBtn: $("saveManualBetBtn"),
+  ledgerDateFilter: $("ledgerDateFilter"),
+  ledgerStatusFilter: $("ledgerStatusFilter"),
+  ledgerList: $("ledgerList"),
 };
 
 // Persistent Storage Helpers (localStorage + IndexedDB dual-layer for mobile Safari/Chrome)
@@ -7220,6 +7957,8 @@ function renderLiveList(frameState, sim) {
 
 function getTicketRoleInfo(ticket, idx) {
   if (ticket.pool.includes("保險")) return { label: "🛡️ 神哥保險飛", cls: "role-ins" };
+  if (ticket.pool.includes("單T")) return { label: "🏆 單T精選", cls: "role-fun" };
+  if (ticket.pool.includes("四連環")) return { label: "🎯 四連環精選", cls: "role-fun" };
   if (ticket.pool.includes("三重彩") || ticket.confidence?.includes("搏冷")) {
     return { label: "🎲 刀仔鋸大樹", cls: "role-fun" };
   }
@@ -7348,13 +8087,15 @@ function renderBetting(sim) {
       total += stake;
       if (stake > 0) activeCount++;
       const tKey = `${meetingId}_R${sim.race_no}_${idx}`;
-      const isPlaced = Boolean(state.placedTickets[tKey]) && stake > 0;
+      const ledgerRec = findLedgerBySourceKey(state.ledgerEntries, tKey);
+      const isPlaced = Boolean(ledgerRec || state.placedTickets[tKey]) && stake > 0;
       if (isPlaced) {
         placedCount++;
-        placedStake += stake;
+        placedStake += ledgerRec ? ledgerRec.stake : stake;
       }
       const evStr = `${t.expected_ev >= 0 ? "+" : ""}${(t.expected_ev * 100).toFixed(1)}%`;
       const isIns = t.pool.includes("保險");
+      const isExotic = t.pool.includes("單T") || t.pool.includes("四連環");
       const role = getTicketRoleInfo(t, idx);
       const stakeLabel =
         stake > 0
@@ -7362,11 +8103,20 @@ function renderBetting(sim) {
             ? `${sInfo.lines}注×$${sInfo.unitStake} = HK$${stake}`
             : `HK$${stake}`
           : "保守略過";
+      const btnText = !isPlaced
+        ? "📝 落飛入賬"
+        : ledgerRec?.status === "win"
+        ? `🎉 已中 +$${Math.round(ledgerRec.payout - ledgerRec.stake)}`
+        : ledgerRec?.status === "lose"
+        ? "❌ 已結算未中"
+        : ledgerRec?.status === "refund"
+        ? "↩️ 已退款"
+        : "✅ 已入賬（點此取消）";
       return `
       <div class="ticket-card ${stake === 0 ? "skipped" : ""} ${isPlaced ? "is-placed" : ""}">
         <div class="t-top">
           <div class="t-badges-left">
-            <span class="pool-tag ${isIns ? "insurance" : ""}">${t.pool}</span>
+            <span class="pool-tag ${isIns ? "insurance" : isExotic ? "exotic" : ""}">${t.pool}</span>
             <span class="exp-role-pill ${role.cls}">${role.label}</span>
           </div>
           <span class="t-stake">${stakeLabel}</span>
@@ -7377,9 +8127,7 @@ function renderBetting(sim) {
           <span class="muted-xs">信心：${t.confidence}｜期望值 EV ${evStr}</span>
           ${
             stake > 0
-              ? `<button class="place-check-btn ${isPlaced ? "placed" : ""}" data-tkey="${tKey}">${
-                  isPlaced ? "✅ 已落飛" : "☐ 標記已落飛"
-                }</button>`
+              ? `<button class="place-check-btn ${isPlaced ? "placed" : ""}" data-tidx="${idx}" data-tkey="${tKey}">${btnText}</button>`
               : ""
           }
         </div>
@@ -7388,24 +8136,46 @@ function renderBetting(sim) {
     .join("");
 
   els.ticketsList.querySelectorAll(".place-check-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
+    btn.addEventListener("click", async () => {
       const k = btn.dataset.tkey;
-      if (state.placedTickets[k]) delete state.placedTickets[k];
-      else state.placedTickets[k] = true;
+      const idx = Number(btn.dataset.tidx);
+      const t = sim.tickets[idx];
+      if (!t) return;
+      const sInfo = getStakeInfo(t);
+      const res = toggleTicketInLedger(state.ledgerEntries, {
+        date: state.meeting?.date || "",
+        venue: state.meeting?.venue || "沙田",
+        raceNo: sim.race_no,
+        raceName: sim.race_name_zh,
+        pool: t.pool,
+        selection: t.selection,
+        lines: sInfo.lines,
+        unitStake: sInfo.unitStake,
+        stake: sInfo.totalStake,
+        sourceKey: k,
+      });
+      if (res.action === "already_settled") {
+        switchTab("tabLedger");
+        return;
+      }
+      state.ledgerEntries = await saveLedgerEntries(res.entries);
+      if (res.action === "added") state.placedTickets[k] = true;
+      else delete state.placedTickets[k];
       savePlacedTickets();
       renderBetting(sim);
+      renderLedger();
     });
   });
 
   els.raceStakeTotal.textContent = `HK$${total.toLocaleString()}`;
   if (els.ticketsCountHint) {
-    els.ticketsCountHint.textContent = `共 ${activeCount} 張建議飛`;
+    els.ticketsCountHint.textContent = `共 ${activeCount} 張建議飛（含單T／四連環）`;
   }
   if (els.placedSummary) {
     els.placedSummary.textContent =
       placedCount > 0
-        ? `✅ 已落飛 ${placedCount}/${activeCount} 張（已買 HK$${placedStake.toLocaleString()}）`
-        : "點選下方「標記已落飛」可紀錄實際已買注碼";
+        ? `✅ 已入賬 ${placedCount}/${activeCount} 張（已買 HK$${placedStake.toLocaleString()}）`
+        : "點選下方「📝 落飛入賬」自動記入賬簿並支援結算";
   }
 }
 
@@ -7580,11 +8350,192 @@ function renderDailyPlan() {
   });
 }
 
+function renderLedger() {
+  if (!els.ledgerList) return;
+  const stats = computeLedgerStats(state.ledgerEntries, {
+    filterDate: state.ledgerFilterDate,
+    filterStatus: state.ledgerFilterStatus,
+  });
+
+  // Update bottom-nav pending count badge
+  if (els.navLedgerBadge) {
+    const allStats = computeLedgerStats(state.ledgerEntries);
+    els.navLedgerBadge.classList.toggle("hidden", allStats.pendingCount === 0);
+    els.navLedgerBadge.textContent = String(allStats.pendingCount);
+  }
+
+  // Update Date Filter Dropdown options
+  if (els.ledgerDateFilter) {
+    const curVal = state.ledgerFilterDate;
+    const opts = [`<option value="all">📅 全部賽日（${state.ledgerEntries.length}筆）</option>`].concat(
+      stats.uniqueDates.map((d) => `<option value="${d}" ${d === curVal ? "selected" : ""}>📅 ${d}</option>`)
+    );
+    els.ledgerDateFilter.innerHTML = opts.join("");
+    els.ledgerDateFilter.value = stats.uniqueDates.includes(curVal) ? curVal : "all";
+  }
+
+  // Update KPI numbers
+  if (els.lTotalStake) els.lTotalStake.textContent = `HK$${stats.totalStake.toLocaleString()}`;
+  if (els.lTotalPayout) els.lTotalPayout.textContent = `HK$${stats.totalPayout.toLocaleString()}`;
+  if (els.lNetProfit) {
+    const sign = stats.netProfit > 0 ? "+" : stats.netProfit < 0 ? "-" : "";
+    els.lNetProfit.textContent = `${sign}HK$${Math.abs(stats.netProfit).toLocaleString()}`;
+    els.lNetProfit.className = `mono ${stats.netProfit > 0 ? "pnl-pos" : stats.netProfit < 0 ? "pnl-neg" : ""}`;
+  }
+  if (els.lRoiWin) {
+    const roiSign = stats.roiPct > 0 ? "+" : "";
+    els.lRoiWin.textContent = `${roiSign}${stats.roiPct}% / ${stats.winRatePct}%`;
+  }
+  if (els.lPendingLine) {
+    els.lPendingLine.textContent = `⏳ 待結算：${stats.pendingCount} 筆（HK$${stats.pendingStake.toLocaleString()}）｜已結算：${stats.winCount} 中 / ${stats.loseCount} 負${stats.refundCount ? ` / ${stats.refundCount} 退` : ""}`;
+  }
+
+  if (!stats.byDay.length) {
+    els.ledgerList.innerHTML = `
+      <div class="panel-card" style="text-align:center;padding:22px 14px;">
+        <div style="font-size:1.6rem;margin-bottom:6px;">📒</div>
+        <strong style="color:#fef08a;">暫時未有投注記錄</strong>
+        <p class="muted-xs" style="margin-top:6px;line-height:1.5;">喺「🎩 專家神哥」頁面撳任何飛單嘅「📝 落飛入賬」，或者撳上面「➕ 手動記飛」，就會自動幫你記帳同結算盈虧！</p>
+      </div>`;
+    return;
+  }
+
+  els.ledgerList.innerHTML = stats.byDay
+    .map((day) => {
+      const dSign = day.netProfit > 0 ? "+" : day.netProfit < 0 ? "-" : "";
+      const dCls = day.netProfit > 0 ? "pnl-pos" : day.netProfit < 0 ? "pnl-neg" : "";
+      const cardsHtml = day.entries
+        .map((e) => {
+          const stLabel =
+            e.status === "win"
+              ? "🎉 中彩"
+              : e.status === "lose"
+              ? "❌ 未中"
+              : e.status === "refund"
+              ? "↩️ 退款"
+              : "⏳ 未結算";
+          const net = Math.round(((e.payout || 0) - e.stake) * 10) / 10;
+          const stakeStr = e.lines > 1 ? `${e.lines}注×$${e.unitStake} = HK$${e.stake}` : `HK$${e.stake}`;
+          const isSettling = state.ledgerSettlingId === e.id;
+          const sameRacePending = day.entries.filter(
+            (x) => x.status === "pending" && x.raceNo === e.raceNo && x.id !== e.id
+          ).length;
+
+          return `
+          <div class="ledger-card st-${e.status}">
+            <div class="lc-top">
+              <div class="lc-left">
+                <span class="rb-badge">${e.raceNo > 0 ? `R${e.raceNo}` : "過關"}</span>
+                <span class="pool-tag ${e.pool.includes("單T") || e.pool.includes("四連環") ? "exotic" : ""}">${e.pool}</span>
+                <span class="muted-xs">${e.raceName || ""}</span>
+              </div>
+              <span class="lc-status lc-st-${e.status}">${stLabel}</span>
+            </div>
+            <div class="lc-sel">${e.selection}</div>
+            <div class="lc-meta">
+              <span class="mono">注碼：<strong>${stakeStr}</strong></span>
+              ${
+                e.status === "pending"
+                  ? `<span class="muted-xs">待開彩結算</span>`
+                  : `<span class="mono ${net >= 0 ? "pnl-pos" : "pnl-neg"}">派彩 HK$${e.payout}（${net >= 0 ? "+" : ""}$${net}）</span>`
+              }
+            </div>
+            <div class="lc-actions">
+              ${
+                e.status === "pending"
+                  ? `
+                    <button class="lc-btn win" data-act="open-win" data-id="${e.id}">🎉 中彩結算</button>
+                    <button class="lc-btn lose" data-act="lose" data-id="${e.id}">❌ 未中</button>
+                    <button class="lc-btn" data-act="refund" data-id="${e.id}">↩️ 退款</button>
+                    ${
+                      sameRacePending > 0 && e.raceNo > 0
+                        ? `<button class="lc-btn" data-act="batch-lose" data-date="${e.date}" data-rno="${e.raceNo}">⚡ 同場其餘未中</button>`
+                        : ""
+                    }
+                  `
+                  : `<button class="lc-btn" data-act="undo" data-id="${e.id}">↺ 改返未結算</button>`
+              }
+              <button class="lc-btn" style="margin-left:auto;" data-act="del" data-id="${e.id}">🗑️</button>
+            </div>
+            ${
+              isSettling
+                ? `
+              <div class="lc-win-box">
+                <span class="muted-xs" style="color:#d1fae5;">實收派彩 HK$</span>
+                <input type="number" min="0" step="0.5" class="lc-payout-input" data-id="${e.id}" value="${Math.round(e.stake * 3)}" />
+                <button class="btn btn-emerald" style="padding:5px 10px;" data-act="confirm-win" data-id="${e.id}">確認結算</button>
+                <button class="lc-btn" data-act="cancel-win" data-id="${e.id}">取消</button>
+              </div>`
+                : ""
+            }
+          </div>`;
+        })
+        .join("");
+
+      return `
+      <div class="ledger-day-group">
+        <div class="ledger-day-head">
+          <span>📅 ${day.date} · ${day.venue}（${day.entries.length} 筆）</span>
+          <span class="mono ${dCls}">盈虧 ${dSign}HK$${Math.abs(day.netProfit).toLocaleString()}</span>
+        </div>
+        ${cardsHtml}
+      </div>`;
+    })
+    .join("");
+
+  // Bind Ledger Card Actions
+  els.ledgerList.querySelectorAll("[data-act]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const act = btn.dataset.act;
+      const id = btn.dataset.id;
+      if (act === "open-win") {
+        state.ledgerSettlingId = id;
+        renderLedger();
+        els.ledgerList.querySelector(`.lc-payout-input[data-id="${id}"]`)?.focus();
+        return;
+      }
+      if (act === "cancel-win") {
+        state.ledgerSettlingId = null;
+        renderLedger();
+        return;
+      }
+      if (act === "confirm-win") {
+        const inp = els.ledgerList.querySelector(`.lc-payout-input[data-id="${id}"]`);
+        const payout = Number(inp?.value || 0);
+        state.ledgerSettlingId = null;
+        state.ledgerEntries = await saveLedgerEntries(settleLedgerEntry(state.ledgerEntries, id, { status: "win", payout }));
+      } else if (act === "lose") {
+        state.ledgerEntries = await saveLedgerEntries(settleLedgerEntry(state.ledgerEntries, id, { status: "lose" }));
+      } else if (act === "refund") {
+        state.ledgerEntries = await saveLedgerEntries(settleLedgerEntry(state.ledgerEntries, id, { status: "refund" }));
+      } else if (act === "undo") {
+        state.ledgerEntries = await saveLedgerEntries(settleLedgerEntry(state.ledgerEntries, id, { status: "pending" }));
+      } else if (act === "batch-lose") {
+        const res = settleRaceRemainingAsLose(state.ledgerEntries, {
+          date: btn.dataset.date,
+          raceNo: Number(btn.dataset.rno),
+        });
+        state.ledgerEntries = await saveLedgerEntries(res.entries);
+      } else if (act === "del") {
+        const target = state.ledgerEntries.find((x) => x.id === id);
+        if (target?.sourceKey) {
+          delete state.placedTickets[target.sourceKey];
+          savePlacedTickets();
+        }
+        state.ledgerEntries = await saveLedgerEntries(deleteLedgerEntry(state.ledgerEntries, id));
+      }
+      renderLedger();
+      const sim = state.simulations[state.activeRaceNo];
+      if (sim) renderBetting(sim);
+    });
+  });
+}
+
 function switchTab(tabId) {
   state.activeTab = tabId;
   document.querySelectorAll(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === tabId));
   document.querySelectorAll(".nav-item").forEach((n) => n.classList.toggle("active", n.dataset.tab === tabId));
-  els.raceBanner.classList.toggle("hidden", tabId === "tabDaily");
+  els.raceBanner.classList.toggle("hidden", tabId === "tabDaily" || tabId === "tabLedger");
   if (tabId === "tabSim") {
     setTimeout(() => renderer.render(), 40);
   } else if (tabId === "tabData") {
@@ -7593,6 +8544,8 @@ function switchTab(tabId) {
   } else if (tabId === "tabBet") {
     const sim = state.simulations[state.activeRaceNo];
     if (sim) renderBetting(sim);
+  } else if (tabId === "tabLedger") {
+    renderLedger();
   }
 }
 
@@ -7863,13 +8816,15 @@ document.querySelectorAll(".mode-btn").forEach((btn) => {
       sim.standings,
       sim.pair_q,
       sim.num_simulations,
-      sim.bankroll_per_race || 200,
+      200,
       race,
-      mode
+      mode,
+      { trioCounts: sim.trio_counts, f4Counts: sim.f4_counts }
     );
     sim.tickets = res.tickets;
     sim.bet_mode = res.activeMode;
     sim.bet_mode_info = res.modeInfo;
+    sim.exotic_analysis = res.exoticAnalysis;
     sim.is_tight_race = res.activeMode === "box";
     const p1 = sim.standings[0], p2 = sim.standings[1], p3 = sim.standings[2];
     const dark = sim.standings.slice(1, 8).find((s) => s.tag === "冷門黑馬" || s.tag === "半冷值搏") || p3;
@@ -8032,6 +8987,73 @@ if (els.eatVoiceBtn) {
   });
 }
 
+// Ledger Interactive Event Handlers
+if (els.toggleManualBetBtn) {
+  els.toggleManualBetBtn.addEventListener("click", () => {
+    els.manualBetForm?.classList.toggle("hidden");
+    if (els.mbRaceNo) els.mbRaceNo.value = String(state.activeRaceNo || 1);
+  });
+}
+const updateManualCalc = () => {
+  const ln = Math.max(1, Number(els.mbLines?.value || 1));
+  const u = Math.max(10, Number(els.mbUnit?.value || 10));
+  if (els.mbCalcTotal) els.mbCalcTotal.textContent = `HK$${(ln * u).toLocaleString()}`;
+};
+if (els.mbLines) els.mbLines.addEventListener("input", updateManualCalc);
+if (els.mbUnit) els.mbUnit.addEventListener("input", updateManualCalc);
+if (els.saveManualBetBtn) {
+  els.saveManualBetBtn.addEventListener("click", async () => {
+    const sel = (els.mbSelection?.value || "").trim();
+    if (!sel) {
+      alert("請輸入投注組合（例如：2號 萬里雲 或 1, 2, 3, 7 號四駒複式）");
+      return;
+    }
+    const rno = Number(els.mbRaceNo?.value || 0);
+    const raceObj = state.meeting?.races?.find((r) => r.race_no === rno);
+    const lines = Math.max(1, Math.round(Number(els.mbLines?.value || 1)));
+    const unit = Math.max(10, Math.round(Number(els.mbUnit?.value || 10) / 10) * 10);
+    const res = addManualLedgerEntry(state.ledgerEntries, {
+      date: state.meeting?.date || "",
+      venue: state.meeting?.venue || "沙田",
+      raceNo: rno,
+      raceName: raceObj?.race_name_zh || "",
+      pool: els.mbPool?.value || "連贏 QIN",
+      selection: sel,
+      lines,
+      unitStake: unit,
+      stake: lines * unit,
+    });
+    state.ledgerEntries = await saveLedgerEntries(res.entries);
+    if (els.mbSelection) els.mbSelection.value = "";
+    els.manualBetForm?.classList.add("hidden");
+    renderLedger();
+  });
+}
+if (els.exportLedgerCsvBtn) {
+  els.exportLedgerCsvBtn.addEventListener("click", () => {
+    if (!state.ledgerEntries.length) {
+      alert("暫時未有投注記錄可匯出。");
+      return;
+    }
+    exportLedgerCsv(state.ledgerEntries);
+  });
+}
+if (els.ledgerDateFilter) {
+  els.ledgerDateFilter.addEventListener("change", (e) => {
+    state.ledgerFilterDate = e.target.value || "all";
+    renderLedger();
+  });
+}
+if (els.ledgerStatusFilter) {
+  els.ledgerStatusFilter.querySelectorAll(".lf-btn").forEach((b) => {
+    b.addEventListener("click", () => {
+      state.ledgerFilterStatus = b.dataset.st || "all";
+      els.ledgerStatusFilter.querySelectorAll(".lf-btn").forEach((x) => x.classList.toggle("active", x === b));
+      renderLedger();
+    });
+  });
+}
+
 async function handleFetchLiveOdds({ silent = false } = {}) {
   if (!state.meeting || state.isFetchingOdds) return;
   state.isFetchingOdds = true;
@@ -8178,6 +9200,8 @@ if ("serviceWorker" in navigator) {
 // Startup: restore saved user prefs & last uploaded meeting (fallback to built-in meeting)
 (async () => {
   state.placedTickets = loadPlacedTickets();
+  state.ledgerEntries = await loadLedgerEntries();
+  renderLedger();
   const prefs = loadUserPrefs();
   if (prefs) {
     if (prefs.bankroll >= 100) {

@@ -1,4 +1,4 @@
-const CACHE_NAME = "hkjc-sim-mobile-v3.1";
+const CACHE_NAME = "hkjc-sim-mobile-v3.2";
 const ASSETS = [
   "./",
   "./index.html",
@@ -8,6 +8,7 @@ const ASSETS = [
   "./data/sample_meeting.json",
   "./js/app.js",
   "./js/betting_expert.js",
+  "./js/betting_ledger.js",
   "./js/engine.js",
   "./js/odds_tracker.js",
   "./js/pdf_exporter.js",

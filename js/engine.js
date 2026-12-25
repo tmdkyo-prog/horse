@@ -625,7 +625,7 @@ function classifyRaceBetMode(race, standings) {
   };
 }
 
-export function buildTicketsForMode(standings, pairQ, numSim, bankrollPerRace, race, modeOverride = "auto") {
+export function buildTicketsForMode(standings, pairQ, numSim, bankrollPerRace, race, modeOverride = "auto", exoticStats = null) {
   const autoInfo = classifyRaceBetMode(race, standings);
   if (!standings || standings.length < 4) {
     return { tickets: [], modeInfo: autoInfo, activeMode: autoInfo.mode, banker: standings?.[0] || null };
@@ -703,6 +703,60 @@ export function buildTicketsForMode(standings, pairQ, numSim, bankrollPerRace, r
       byRel[3].number,
     ]),
   ].slice(0, 4);
+
+  // Build 4 legs for Trio / First-4 banker formulas (3 core legs + best dark/top4 horse!)
+  const byTop4 = [...standings].sort((a, b) => b.top4_prob - a.top4_prob || b.place_prob - a.place_prob);
+  const legs4 = [
+    ...new Set([
+      ...legs3,
+      ...byTop4.filter((s) => s.number !== banker.number).map((s) => s.number),
+    ]),
+  ].slice(0, 4);
+
+  // Build 5-horse box for Trio / First-4 (top 4 box + best top4 / secondDark horse!)
+  const box5Nums = [
+    ...new Set([
+      ...box4Nums,
+      secondDark?.number,
+      ...byTop4.map((s) => s.number),
+    ].filter(Boolean)),
+  ].slice(0, 5);
+
+  // Exact Monte Carlo hit-rate evaluator for Trio (單T) and First-4 (四連環)
+  const evalExoticHitProb = (countsMap, poolSet, reqSize, bankerNum = null) => {
+    if (!countsMap || !Object.keys(countsMap).length) {
+      // Fallback analytic estimate if countsMap not provided
+      const members = [...poolSet].map((n) => standings.find((s) => s.number === n)).filter(Boolean);
+      const avgP = members.reduce((a, m) => a + (reqSize === 3 ? m.place_prob : m.top4_prob), 0) / Math.max(1, members.length);
+      return Math.round(Math.min(48, Math.max(4, avgP * (reqSize === 3 ? 0.55 : 0.32))) * 10) / 10;
+    }
+    let hits = 0;
+    for (const [key, cnt] of Object.entries(countsMap)) {
+      const nums = key.split("-").map(Number);
+      if (nums.length < reqSize) continue;
+      if (bankerNum !== null && !nums.includes(bankerNum)) continue;
+      if (nums.every((n) => poolSet.has(n))) hits += cnt;
+    }
+    return Math.round((hits / Math.max(1, numSim || 800)) * 1000) / 10;
+  };
+
+  const getTopExoticCombos = (countsMap, topN = 3) => {
+    if (!countsMap) return [];
+    return Object.entries(countsMap)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, topN)
+      .map(([k, cnt]) => ({
+        horses: k.split("-").map(Number),
+        prob: Math.round((cnt / Math.max(1, numSim || 800)) * 1000) / 10,
+      }));
+  };
+
+  const trioPoolSet = new Set(activeMode === "banker" ? [banker.number, ...legs4] : activeMode === "hybrid" ? box4Nums : box5Nums);
+  const f4PoolSet = new Set(activeMode === "banker" ? [banker.number, ...legs4] : box5Nums);
+  const trioHitProb = evalExoticHitProb(exoticStats?.trioCounts, trioPoolSet, 3, activeMode === "banker" ? banker.number : null);
+  const f4HitProb = evalExoticHitProb(exoticStats?.f4Counts, f4PoolSet, 4, activeMode === "banker" ? banker.number : null);
+  const trioEv = Math.round(((trioHitProb / 100) * (activeMode === "box" ? 6.8 : 5.4) - 1) * 1000) / 1000;
+  const f4Ev = Math.round(((f4HitProb / 100) * 10.5 - 1) * 1000) / 1000;
 
   let bestQProb = 0.08;
   for (const cnt of Object.values(pairQ || {})) {
@@ -792,6 +846,32 @@ export function buildTicketsForMode(standings, pairQ, numSim, bankrollPerRace, r
         rationale: `「保險飛」策略：用少少注碼互串其餘 3 隻腳（${legs3.join(", ")}號），萬一隻熱門膽走樣、兩隻腳包辦前名都唔會全軍覆沒！`,
       },
       {
+        pool: "單T TRI（穩膽拖4腳）",
+        selection: `${banker.number}號 ${banker.name_zh} 膽拖 ${legs4.join(", ")} 號（6注）`,
+        horses: [banker.number, ...legs4],
+        lines: 6,
+        min_unit: 10,
+        confidence: "高（單T穩陣）",
+        expected_ev: trioEv,
+        stake_conservative: 0,
+        stake_balanced: 60,
+        stake_aggressive: 120,
+        rationale: `單T唔使計名次順序！以穩膽 ${banker.number}號 拖 4 隻實力＋半冷腳（${legs4.join(", ")}號），800次模擬命中率達 ${trioHitProb}%，C(4,2) 僅 6 注高性價比。`,
+      },
+      {
+        pool: "四連環 F-F（穩膽拖4腳）",
+        selection: `${banker.number}號 ${banker.name_zh} 膽拖 ${legs4.join(", ")} 號（4注）`,
+        horses: [banker.number, ...legs4],
+        lines: 4,
+        min_unit: 10,
+        confidence: "中高（小注搏大）",
+        expected_ev: f4Ev,
+        stake_conservative: 0,
+        stake_balanced: 40,
+        stake_aggressive: 80,
+        rationale: `四連環只需前四名中晒（唔計順序）！1 膽拖 4 腳 C(4,3) 只需 4 注（$40起），模擬命中率 ${f4HitProb}%，包含冷門第四名腳博靚派彩。`,
+      },
+      {
         pool: "三重彩 TCE",
         selection: `${banker.number}號 單膽複式拖 ${legs3.join(", ")} 號（6注）`,
         horses: [banker.number, ...legs3],
@@ -859,6 +939,32 @@ export function buildTicketsForMode(standings, pairQ, numSim, bankrollPerRace, r
         stake_balanced: 30,
         stake_aggressive: roundStake(unit * 1.0) * 3,
         rationale: `折衷保險機制：用小注買其餘 3 隻腳（${legs3.join(", ")}號）互串，即使主膽失準、「中腳唔中膽」依然有保險派彩回本！`,
+      },
+      {
+        pool: "單T TRI（4駒複式）",
+        selection: `${box4Nums.join(", ")} 號 四駒複式互串（4注）`,
+        horses: box4Nums,
+        lines: 4,
+        min_unit: 10,
+        confidence: "高（只需4注）",
+        expected_ev: trioEv,
+        stake_conservative: 40,
+        stake_balanced: 40,
+        stake_aggressive: 80,
+        rationale: `折衷場最抵買單T陣式！4 隻心水任中 3 隻入三甲即收錢，C(4,3) 只需 4 注（$40起），模擬命中率 ${trioHitProb}%。`,
+      },
+      {
+        pool: "四連環 F-F（5駒複式）",
+        selection: `${box5Nums.join(", ")} 號 五駒複式互串（5注）`,
+        horses: box5Nums,
+        lines: 5,
+        min_unit: 10,
+        confidence: "中（高值搏）",
+        expected_ev: f4Ev,
+        stake_conservative: 0,
+        stake_balanced: 50,
+        stake_aggressive: 100,
+        rationale: `5 駒複式買四連環 C(5,4) 竟然只需 5 注（$50起）！5 隻入面有 4 隻跑入前四即中，模擬命中率 ${f4HitProb}%，最啱防冷馬攝第四。`,
       },
       {
         pool: "三重彩 TCE（雙膽複式）",
@@ -934,6 +1040,32 @@ export function buildTicketsForMode(standings, pairQ, numSim, bankrollPerRace, r
         rationale: `混戰場次獨贏僅作小注冷搏，主力資金集中喺上面 4 駒互串複式。`,
       },
       {
+        pool: "單T TRI（5駒複式防冷）",
+        selection: `${box5Nums.join(", ")} 號 五駒複式互串（10注）`,
+        horses: box5Nums,
+        lines: 10,
+        min_unit: 10,
+        confidence: "中（混戰包冷）",
+        expected_ev: trioEv,
+        stake_conservative: 0,
+        stake_balanced: 100,
+        stake_aggressive: 100,
+        rationale: `混戰場單T用 5 駒複式（C(5,3)=10注）覆蓋前列＋兩隻半冷腳，任何 3 隻入三甲即贏（模擬命中率 ${trioHitProb}%），派彩往往相當肥美！`,
+      },
+      {
+        pool: "四連環 F-F（5駒複式搏冷）",
+        selection: `${box5Nums.join(", ")} 號 五駒複式互串（5注）`,
+        horses: box5Nums,
+        lines: 5,
+        min_unit: 10,
+        confidence: "搏冷（僅5注）",
+        expected_ev: f4Ev,
+        stake_conservative: 0,
+        stake_balanced: 50,
+        stake_aggressive: 100,
+        rationale: `四連環 5 駒互串只需 5 注（$50起）！模擬命中率 ${f4HitProb}%，混戰場爆冷派彩極具爆發力，刀仔鋸大樹首選。`,
+      },
+      {
         pool: "三重彩 TCE（4駒複式小額）",
         selection: `${box4Nums.join(", ")} 號 雙膽／四駒互串覆蓋（12注）`,
         horses: box4Nums,
@@ -949,7 +1081,26 @@ export function buildTicketsForMode(standings, pairQ, numSim, bankrollPerRace, r
     ];
   }
 
-  return { tickets, modeInfo, activeMode, banker };
+  const exoticAnalysis = {
+    trio: {
+      mode: activeMode,
+      banker: activeMode === "banker" ? banker.number : null,
+      horses: [...trioPoolSet],
+      lines: activeMode === "banker" ? 6 : activeMode === "hybrid" ? 4 : 10,
+      hit_prob: trioHitProb,
+      top_combos: getTopExoticCombos(exoticStats?.trioCounts, 3),
+    },
+    first4: {
+      mode: activeMode,
+      banker: activeMode === "banker" ? banker.number : null,
+      horses: [...f4PoolSet],
+      lines: activeMode === "banker" ? 4 : 5,
+      hit_prob: f4HitProb,
+      top_combos: getTopExoticCombos(exoticStats?.f4Counts, 3),
+    },
+  };
+
+  return { tickets, modeInfo, activeMode, banker, exoticAnalysis };
 }
 
 /**
@@ -1137,7 +1288,7 @@ export function simulateRaceClient(race, { numSimulations = 800, bankrollPerRace
     commentMap[h.number] = res.comment;
   }
 
-  const wins = {}, top2 = {}, top3 = {}, top4 = {}, pairQ = {};
+  const wins = {}, top2 = {}, top3 = {}, top4 = {}, pairQ = {}, trioCounts = {}, f4Counts = {};
   for (const h of horses) {
     wins[h.number] = 0;
     top2[h.number] = 0;
@@ -1172,6 +1323,14 @@ export function simulateRaceClient(race, { numSimulations = 800, bankrollPerRace
 
     const qKey = `${Math.min(order[0], order[1])}-${Math.max(order[0], order[1])}`;
     pairQ[qKey] = (pairQ[qKey] || 0) + 1;
+    if (order.length >= 3) {
+      const tKey = order.slice(0, 3).sort((a, b) => a - b).join("-");
+      trioCounts[tKey] = (trioCounts[tKey] || 0) + 1;
+    }
+    if (order.length >= 4) {
+      const f4Key = order.slice(0, 4).sort((a, b) => a - b).join("-");
+      f4Counts[f4Key] = (f4Counts[f4Key] || 0) + 1;
+    }
 
     if (i < 120) {
       const gaps = {};
@@ -1249,13 +1408,14 @@ export function simulateRaceClient(race, { numSimulations = 800, bankrollPerRace
   }
 
   const { duration, frames, replayFinish } = generateReplayFrames(race, repRun.order, repRun.gaps, replaySeed);
-  const { tickets, modeInfo, activeMode, banker } = buildTicketsForMode(
+  const { tickets, modeInfo, activeMode, banker, exoticAnalysis } = buildTicketsForMode(
     standings,
     pairQ,
     numSimulations,
     bankrollPerRace,
     race,
-    "auto"
+    "auto",
+    { trioCounts, f4Counts }
   );
   const isTightRace = activeMode === "box";
   const p1 = standings[0], p2 = standings[1], p3 = standings[2];
@@ -1277,6 +1437,9 @@ export function simulateRaceClient(race, { numSimulations = 800, bankrollPerRace
     bet_mode: activeMode,
     bet_mode_info: modeInfo,
     pair_q: pairQ,
+    trio_counts: trioCounts,
+    f4_counts: f4Counts,
+    exotic_analysis: exoticAnalysis,
     bankroll_per_race: bankrollPerRace,
     num_simulations: numSimulations,
     seed: replaySeed,

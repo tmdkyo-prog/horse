@@ -628,6 +628,37 @@ export function answerExpertQuestion(topic, { sim, race, trend, getStakeFn, risk
     return `我啱啱幫你𥄫實咗第 ${sim.race_no} 場盤口（已追蹤 ${trend.snapCount} 個時段）：\n\n${lines.join("\n")}`;
   }
 
+  if (topic === "exotic_trio_f4") {
+    const ex = sim.exotic_analysis;
+    const trioTicket = (sim.tickets || []).find((t) => t.pool.includes("單T"));
+    const f4Ticket = (sim.tickets || []).find((t) => t.pool.includes("四連環"));
+    const metaMap = new Map(sim.standings.map((s) => [s.number, s]));
+    const fmtCombo = (arr) => arr.map((n) => `${n}號${metaMap.get(n)?.name_zh || ""}`).join(" + ");
+
+    const trioStake = trioTicket ? getStakeFn(trioTicket) : 0;
+    const f4Stake = f4Ticket ? getStakeFn(f4Ticket) : 0;
+    const topTrioTxt = (ex?.trio?.top_combos || [])
+      .slice(0, 2)
+      .map((c, i) => `  • 熱門組合${i + 1}：${fmtCombo(c.horses)}（${c.prob}%）`)
+      .join("\n");
+    const topF4Txt = (ex?.first4?.top_combos || [])
+      .slice(0, 2)
+      .map((c, i) => `  • 前四組合${i + 1}：${fmtCombo(c.horses)}（${c.prob}%）`)
+      .join("\n");
+
+    return (
+      `🏆 【單T 實戰拆局】\n` +
+      `推薦買法：${trioTicket?.selection || "暫無"}（${trioStake > 0 ? formatStakeDetail(trioTicket, trioStake) : "保守略過"}）\n` +
+      `800次模擬命中率：約 ${ex?.trio?.hit_prob ?? "--"}%（唔使計次序，容錯率比三重彩高 6 倍！）\n` +
+      (topTrioTxt ? `${topTrioTxt}\n` : "") +
+      `\n🎯 【四連環 實戰拆局】\n` +
+      `推薦買法：${f4Ticket?.selection || "暫無"}（${f4Stake > 0 ? formatStakeDetail(f4Ticket, f4Stake) : "保守略過"}）\n` +
+      `800次模擬命中率：約 ${ex?.first4?.hit_prob ?? "--"}%（4–5 注本小利大，專捉冷門第四名！）\n` +
+      (topF4Txt ? `${topF4Txt}\n` : "") +
+      `\n神哥心得：單T同四連環最忌淨揀大熱，我已經幫你配咗最值搏半冷腳落去，一中就有靚分紅！`
+    );
+  }
+
   if (topic === "traps") {
     const traps = [];
     const vetHorses = sim.standings.slice(0, 7).filter((s) => s.vet_flag);
