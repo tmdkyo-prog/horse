@@ -958,6 +958,150 @@ body {
   font-size: 0.85rem;
 }
 
+/* Quick Playstyle Presets (自選預設玩法) */
+.preset-card {
+  background: linear-gradient(155deg, #0b261d, var(--card));
+  border: 1px solid rgba(250, 204, 21, 0.38);
+}
+.preset-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 9px;
+}
+.preset-head strong { font-size: 0.9rem; color: #fef08a; }
+.preset-unit-bar {
+  display: flex;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(250, 204, 21, 0.28);
+  border-radius: 8px;
+  padding: 2px;
+  gap: 2px;
+}
+.preset-unit-btn {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 4px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.preset-unit-btn.active {
+  background: linear-gradient(135deg, #facc15, #ca8a04);
+  color: #06120e;
+}
+.preset-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.preset-chip {
+  border: 1px solid rgba(52, 211, 153, 0.28);
+  background: rgba(16, 185, 129, 0.08);
+  color: #cbd5e1;
+  font-size: 0.74rem;
+  font-weight: 800;
+  padding: 6px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: transform 0.12s, background 0.15s, border-color 0.15s;
+}
+.preset-chip:active { transform: scale(0.96); }
+.preset-chip.active {
+  background: linear-gradient(135deg, #065f46, #047857);
+  border-color: var(--gold);
+  color: #fef08a;
+  box-shadow: 0 0 0 1px rgba(250, 204, 21, 0.3);
+}
+.preset-result {
+  background: rgba(5, 14, 10, 0.78);
+  border: 1px solid rgba(52, 211, 153, 0.3);
+  border-radius: 12px;
+  padding: 11px 12px;
+}
+.preset-result.is-placed {
+  border-color: rgba(52, 211, 153, 0.65);
+  background: rgba(6, 78, 59, 0.28);
+}
+.pr-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  flex-wrap: wrap;
+}
+.pr-sel {
+  font-size: 1rem;
+  font-weight: 900;
+  color: #fef9c3;
+  margin-bottom: 5px;
+  line-height: 1.35;
+}
+.pr-comment {
+  font-size: 0.8rem;
+  color: #e2f7ee;
+  line-height: 1.52;
+  margin-bottom: 6px;
+}
+.pr-alt {
+  font-size: 0.74rem;
+  color: #93c5fd;
+  background: rgba(56, 189, 248, 0.09);
+  border: 1px dashed rgba(56, 189, 248, 0.28);
+  border-radius: 8px;
+  padding: 5px 8px;
+  margin-bottom: 8px;
+}
+.pr-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 7px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+.pr-hit {
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: #4ade80;
+}
+
+/* Extension Auto-Sync & Cross-Device Sync Bar */
+.sync-bar {
+  margin-top: 9px;
+  padding-top: 8px;
+  border-top: 1px dashed rgba(52, 211, 153, 0.24);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
+}
+.sync-pill {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #94a3b8;
+  background: rgba(148, 163, 184, 0.12);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-radius: 999px;
+  padding: 3px 9px;
+}
+.sync-pill.connected {
+  color: #6ee7b7;
+  background: rgba(16, 185, 129, 0.18);
+  border-color: rgba(52, 211, 153, 0.48);
+}
+.sync-btns {
+  display: flex;
+  gap: 6px;
+}
+
 </style>
 </head>
 <body>
@@ -1073,6 +1217,24 @@ body {
         </div>
 
         <div id="expertChatLog" class="exp-chat-log hidden"></div>
+      </div>
+
+      <!-- Quick Playstyle Presets (自選預設玩法：例如 1注$10位置Q) -->
+      <div class="panel-card preset-card">
+        <div class="preset-head">
+          <div>
+            <strong>⚡ 神哥快捷預設玩法</strong>
+            <div class="muted-xs">只想買 1 注 $10 位置Q、獨贏、單T？揀好玩法神哥即刻俾心水！</div>
+          </div>
+          <div id="presetUnitBar" class="preset-unit-bar" aria-label="每注金額">
+            <button class="preset-unit-btn active" data-unit="10">$10</button>
+            <button class="preset-unit-btn" data-unit="20">$20</button>
+            <button class="preset-unit-btn" data-unit="50">$50</button>
+            <button class="preset-unit-btn" data-unit="100">$100</button>
+          </div>
+        </div>
+        <div id="presetChips" class="preset-chips"></div>
+        <div id="presetResultBox" class="preset-result"></div>
       </div>
 
       <!-- Pre-Race Reminder Controls -->
@@ -1220,6 +1382,16 @@ body {
           <div class="lkpi"><span>ROI / 勝率</span><strong id="lRoiWin" class="mono">0% / 0%</strong></div>
         </div>
         <div id="lPendingLine" class="muted-xs" style="margin-top:8px;">⏳ 待結算：0 筆（HK$0）｜喺「專家神哥」撳「📝 落飛入賬」就會自動記落嚟</div>
+
+        <!-- Desktop Extension Auto-Sync & Cross-Device Backup Bar -->
+        <div class="sync-bar">
+          <span id="syncStatusPill" class="sync-pill">📱 跨裝置同步：同電腦裝 eWin 插件即自動即時同步</span>
+          <div class="sync-btns">
+            <button id="exportSyncBtn" class="odds-mini-btn">📤 匯出同步檔</button>
+            <button id="importSyncBtn" class="odds-mini-btn">📥 匯入同步檔</button>
+            <input id="importSyncFile" type="file" accept=".json,application/json" hidden />
+          </div>
+        </div>
 
         <!-- Collapsible Manual Bet Form -->
         <div id="manualBetForm" class="manual-bet-form hidden">
@@ -4695,7 +4867,7 @@ function simulateRaceClient(race, { numSimulations = 800, bankrollPerRace = 200,
     commentMap[h.number] = res.comment;
   }
 
-  const wins = {}, top2 = {}, top3 = {}, top4 = {}, pairQ = {}, trioCounts = {}, f4Counts = {};
+  const wins = {}, top2 = {}, top3 = {}, top4 = {}, pairQ = {}, pairQpl = {}, trioCounts = {}, f4Counts = {};
   for (const h of horses) {
     wins[h.number] = 0;
     top2[h.number] = 0;
@@ -4731,7 +4903,14 @@ function simulateRaceClient(race, { numSimulations = 800, bankrollPerRace = 200,
     const qKey = `${Math.min(order[0], order[1])}-${Math.max(order[0], order[1])}`;
     pairQ[qKey] = (pairQ[qKey] || 0) + 1;
     if (order.length >= 3) {
-      const tKey = order.slice(0, 3).sort((a, b) => a - b).join("-");
+      const top3Arr = order.slice(0, 3);
+      for (let a = 0; a < 3; a++) {
+        for (let b = a + 1; b < 3; b++) {
+          const pKey = `${Math.min(top3Arr[a], top3Arr[b])}-${Math.max(top3Arr[a], top3Arr[b])}`;
+          pairQpl[pKey] = (pairQpl[pKey] || 0) + 1;
+        }
+      }
+      const tKey = [...top3Arr].sort((a, b) => a - b).join("-");
       trioCounts[tKey] = (trioCounts[tKey] || 0) + 1;
     }
     if (order.length >= 4) {
@@ -4844,6 +5023,7 @@ function simulateRaceClient(race, { numSimulations = 800, bankrollPerRace = 200,
     bet_mode: activeMode,
     bet_mode_info: modeInfo,
     pair_q: pairQ,
+    pair_qpl: pairQpl,
     trio_counts: trioCounts,
     f4_counts: f4Counts,
     exotic_analysis: exoticAnalysis,
@@ -5049,6 +5229,259 @@ function buildParlayRecommendations(meeting, simulations, { bankroll = 1800, ris
   }
 
   return parlays;
+}
+
+const PLAYSTYLE_PRESETS = [
+  { id: "qpl_1", label: "🎯 1注 位置Q", short: "1注位置Q", pool: "位置Q QPL", lines: 1, tag: "小注最穩" },
+  { id: "qpl_value", label: "💎 1注 冷門位置Q", short: "1注冷QPL", pool: "位置Q QPL", lines: 1, tag: "刀仔搏冷" },
+  { id: "win_1", label: "🥇 1注 獨贏", short: "1注獨贏", pool: "獨贏 WIN", lines: 1, tag: "一槍過" },
+  { id: "pla_1", label: "🛡️ 1注 位置", short: "1注位置", pool: "位置 PLA", lines: 1, tag: "穩收三甲" },
+  { id: "qin_1", label: "⚔️ 1注 連贏", short: "1注連贏", pool: "連贏 QIN", lines: 1, tag: "精選Q" },
+  { id: "wp_2", label: "💰 獨贏+位置", short: "WP 2注", pool: "獨贏+位置 WP", lines: 2, tag: "進可攻退可守" },
+  { id: "qpl_box3", label: "🔗 位置Q 3駒串", short: "3駒位置Q", pool: "位置Q QPL", lines: 3, tag: "高命中" },
+  { id: "qin_banker3", label: "🔥 連贏 1膽拖3", short: "連贏膽拖3", pool: "連贏 QIN", lines: 3, tag: "重心拖冷" },
+  { id: "trio_box4", label: "🏆 單T 4駒複式", short: "單T 4駒", pool: "單T TRIO", lines: 4, tag: "中三甲" },
+  { id: "f4_box5", label: "🎲 四連環 5駒複式", short: "四連環 5駒", pool: "四連環 F4", lines: 5, tag: "高派彩" },
+];
+
+/**
+ * Build a targeted, exact-line recommendation for a user-chosen quick playstyle preset
+ * (e.g. "只買 1 注 $10 位置Q" on any race). Enforces HKJC >= $10/line rule strictly.
+ */
+function buildPlaystylePresetPick(sim, presetId = "qpl_1", unitStake = 10) {
+  const preset = PLAYSTYLE_PRESETS.find((p) => p.id === presetId) || PLAYSTYLE_PRESETS[0];
+  const cleanUnit = Math.max(10, Math.round((Number(unitStake) || 10) / 10) * 10);
+  const standings = sim?.standings || [];
+  if (standings.length < 2) return null;
+
+  const numSim = Math.max(1, sim.num_simulations || 800);
+  const byNo = new Map(standings.map((s) => [s.number, s]));
+  const byRel = [...standings].sort(
+    (a, b) => (b.place_prob * 0.58 + b.q_prob * 0.42) - (a.place_prob * 0.58 + a.q_prob * 0.42)
+  );
+  const byPlace = [...standings].sort((a, b) => b.place_prob - a.place_prob || b.q_prob - a.q_prob);
+  const pairKey = (a, b) => (a < b ? `${a}-${b}` : `${b}-${a}`);
+  const pairQpl = sim.pair_qpl || {};
+  const pairQ = sim.pair_q || {};
+  const trioCounts = sim.trio_counts || {};
+  const f4Counts = sim.f4_counts || {};
+
+  const getQplProb = (a, b) => {
+    const cnt = pairQpl[pairKey(a, b)] || 0;
+    if (cnt > 0) return Math.round((cnt / numSim) * 1000) / 10;
+    const ha = byNo.get(a);
+    const hb = byNo.get(b);
+    return ha && hb ? Math.round(((ha.place_prob / 100) * (hb.place_prob / 100) * 0.9) * 1000) / 10 : 0;
+  };
+  const getQinProb = (a, b) => {
+    const cnt = pairQ[pairKey(a, b)] || 0;
+    return Math.round((cnt / numSim) * 1000) / 10;
+  };
+  const fmtH = (h) => `${h.number}號「${h.name_zh}」`;
+
+  const topPairsFromMap = (mapObj) =>
+    Object.entries(mapObj)
+      .map(([k, cnt]) => {
+        const [a, b] = k.split("-").map(Number);
+        return { a, b, cnt, prob: Math.round((cnt / numSim) * 1000) / 10 };
+      })
+      .filter((x) => byNo.has(x.a) && byNo.has(x.b))
+      .sort((x, y) => y.cnt - x.cnt);
+
+  const banker = byRel[0];
+  const darkHorse =
+    standings
+      .slice(1, 9)
+      .filter((s) => s.number !== banker.number && s.market_odds >= 7.0 && s.place_prob >= 18)
+      .sort((a, b) => b.ev - a.ev || b.place_prob - a.place_prob)[0] ||
+    standings.slice(1, 6).find((s) => s.number !== banker.number && s.number !== byRel[1]?.number) ||
+    byRel[2] ||
+    byRel[1];
+
+  let lines = preset.lines;
+  let selection = "";
+  let horses = [];
+  let hitProb = 0;
+  let comment = "";
+  let altText = "";
+
+  if (preset.id === "qpl_1") {
+    const sorted = topPairsFromMap(pairQpl);
+    const best = sorted[0] || { a: byRel[0].number, b: byRel[1].number, prob: getQplProb(byRel[0].number, byRel[1].number) };
+    const alt = sorted.find((x) => !(x.a === best.a && x.b === best.b));
+    const h1 = byNo.get(best.a);
+    const h2 = byNo.get(best.b);
+    // Order stronger horse first
+    const [pA, pB] = (h1.place_prob >= h2.place_prob) ? [h1, h2] : [h2, h1];
+    horses = [pA.number, pB.number];
+    selection = `${pA.number}號 ${pA.name_zh} ＋ ${pB.number}號 ${pB.name_zh}（單式 1注）`;
+    hitProb = best.prob;
+    comment = `只想落 1 注位置Q，神哥首推 ${fmtH(pA)}（${pA.draw}檔・上名率 ${pA.place_prob}%）拍 ${fmtH(pB)}（${pB.draw}檔・上名率 ${pB.place_prob}%）！800場模擬入面，佢哋兩隻齊入三甲機率最高（${hitProb}%），只要兩隻一齊上名就收錢，最啱小注穩陣！`;
+    if (alt) {
+      const a1 = byNo.get(alt.a);
+      const a2 = byNo.get(alt.b);
+      altText = `次選備用：${a1.number}號 ${a1.name_zh} ＋ ${a2.number}號 ${a2.name_zh}（模擬同入三甲 ${alt.prob}%）`;
+    }
+  } else if (preset.id === "qpl_value") {
+    const h1 = banker;
+    const h2 = darkHorse;
+    horses = [h1.number, h2.number];
+    hitProb = getQplProb(h1.number, h2.number);
+    selection = `${h1.number}號 ${h1.name_zh} ＋ ${h2.number}號 ${h2.name_zh}（冷門單式 1注）`;
+    comment = `想 $10 刀仔搏分頭好啲嘅位置Q？用最穩重心 ${fmtH(h1)}（上名率 ${h1.place_prob}%）配值搏半冷 ${fmtH(h2)}（盤口 ${h2.market_odds}倍・上名率 ${h2.place_prob}%），模擬齊入三甲有 ${hitProb}%，一入三甲派彩隨時好過熱門 QPL 一大截！`;
+    const altDark = standings
+      .slice(1, 10)
+      .filter((s) => s.number !== h1.number && s.number !== h2.number && s.place_prob >= 15)
+      .sort((a, b) => b.ev - a.ev)[0];
+    if (altDark) {
+      altText = `另類冷腳配搭：${h1.number}號 ${h1.name_zh} ＋ ${altDark.number}號 ${altDark.name_zh}（${altDark.market_odds}倍・模擬 ${getQplProb(h1.number, altDark.number)}%）`;
+    }
+  } else if (preset.id === "win_1") {
+    const top1 = standings[0];
+    const altWin = standings.slice(1, 6).sort((a, b) => b.ev - a.ev)[0] || standings[1];
+    horses = [top1.number];
+    hitProb = top1.win_prob;
+    selection = `${top1.number}號 ${top1.name_zh}（獨贏 1注）`;
+    comment = `買 1 注獨贏要一槍過，今場首選 ${fmtH(top1)}（${top1.draw}檔・${top1.jockey}），模擬勝率全場最高 ${top1.win_prob}%（盤口 ${top1.market_odds}倍），${top1.comment_zh || "實力最佔優"}！`;
+    if (altWin) {
+      altText = `想搏高倍獨贏可改揀：${altWin.number}號 ${altWin.name_zh}（${altWin.market_odds}倍・勝率 ${altWin.win_prob}%）`;
+    }
+  } else if (preset.id === "pla_1") {
+    const bp = byPlace[0];
+    const altP = byPlace[1];
+    const pOdds = bp.place_odds || estPlaceOdds(bp.market_odds);
+    horses = [bp.number];
+    hitProb = bp.place_prob;
+    selection = `${bp.number}號 ${bp.name_zh}（位置 1注）`;
+    comment = `淨買 1 注位置求穩收，${fmtH(bp)} 上名率高達 ${bp.place_prob}%（估算位置 ${pOdds}倍），${bp.draw}檔跑法夠穩陣，入到前三位即收錢！`;
+    if (altP) {
+      altText = `次穩位置選擇：${altP.number}號 ${altP.name_zh}（上名率 ${altP.place_prob}%・盤口 ${altP.market_odds}倍）`;
+    }
+  } else if (preset.id === "qin_1") {
+    const sorted = topPairsFromMap(pairQ);
+    const best = sorted[0] || { a: byRel[0].number, b: byRel[1].number, prob: getQinProb(byRel[0].number, byRel[1].number) };
+    const alt = sorted.find((x) => !(x.a === best.a && x.b === best.b));
+    const h1 = byNo.get(best.a);
+    const h2 = byNo.get(best.b);
+    const [pA, pB] = (h1.win_prob >= h2.win_prob) ? [h1, h2] : [h2, h1];
+    horses = [pA.number, pB.number];
+    hitProb = best.prob;
+    selection = `${pA.number}號 ${pA.name_zh} ＋ ${pB.number}號 ${pB.name_zh}（單式 1注）`;
+    comment = `精選 1 注連贏（包頭二名），模擬入面 ${fmtH(pA)} 拍 ${fmtH(pB)} 串Q次數全場第一（命中率 ${hitProb}%），兩駒形勢最夾，一注過性價比最高！`;
+    if (alt) {
+      const a1 = byNo.get(alt.a);
+      const a2 = byNo.get(alt.b);
+      altText = `次選單式連贏：${a1.number}號 ${a1.name_zh} ＋ ${a2.number}號 ${a2.name_zh}（模擬串Q ${alt.prob}%）`;
+    }
+  } else if (preset.id === "wp_2") {
+    const top1 = standings[0];
+    horses = [top1.number];
+    lines = 2;
+    hitProb = top1.place_prob;
+    selection = `${top1.number}號 ${top1.name_zh}（1注獨贏 + 1注位置，共2注）`;
+    comment = `最經典進可攻退可守玩法！${fmtH(top1)} 勝率 ${top1.win_prob}%、上名率 ${top1.place_prob}%（盤口 ${top1.market_odds}倍），贏馬雙收，跑二三名都有位置打和或微利！`;
+    if (standings[1]) {
+      altText = `如果嫌頭馬偏熱，可改買半冷 WP：${darkHorse.number}號 ${darkHorse.name_zh}（${darkHorse.market_odds}倍）`;
+    }
+  } else if (preset.id === "qpl_box3") {
+    const picks = byRel.slice(0, Math.min(3, byRel.length));
+    horses = picks.map((h) => h.number);
+    lines = horses.length >= 3 ? 3 : 1;
+    if (horses.length === 3) {
+      const [a, b, c] = horses;
+      const tKey = [...horses].sort((x, y) => x - y).join("-");
+      const unionCnt =
+        (pairQpl[pairKey(a, b)] || 0) +
+        (pairQpl[pairKey(a, c)] || 0) +
+        (pairQpl[pairKey(b, c)] || 0) -
+        2 * (trioCounts[tKey] || 0);
+      hitProb = Math.max(0, Math.min(99, Math.round((unionCnt / numSim) * 1000) / 10));
+    } else {
+      hitProb = getQplProb(horses[0], horses[1]);
+    }
+    selection = `${horses.join(", ")} 號 三駒位置Q互串（${lines}注）`;
+    comment = `怕買死 1 注位置Q走漏一隻？揀 ${picks.map((h) => `${h.number}號「${h.name_zh}」`).join("、")} 互串 3 注，三隻入面只要有兩隻上名就收錢（模擬最少中一注機率高達 ${hitProb}%），中齊三隻更一口氣收足 3 條 QPL！`;
+    altText = `如果想加少少分頭，可用 ${darkHorse.number}號 ${darkHorse.name_zh}（${darkHorse.market_odds}倍）頂替第 3 駒`;
+  } else if (preset.id === "qin_banker3") {
+    const legs = [
+      ...new Set([
+        ...byRel.filter((s) => s.number !== banker.number).slice(0, 2).map((s) => s.number),
+        darkHorse.number,
+        ...byRel.filter((s) => s.number !== banker.number).slice(2, 4).map((s) => s.number),
+      ]),
+    ].slice(0, Math.min(3, standings.length - 1));
+    horses = [banker.number, ...legs];
+    lines = legs.length;
+    const hitCnt = legs.reduce((acc, l) => acc + (pairQ[pairKey(banker.number, l)] || 0), 0);
+    hitProb = Math.round((hitCnt / numSim) * 1000) / 10;
+    selection = `${banker.number}號 ${banker.name_zh} 膽 拖 ${legs.join(", ")} 號（${lines}注）`;
+    comment = `有心水穩膽想慳注碼？用 ${fmtH(banker)}（上名率 ${banker.place_prob}%）做膽，拖兩匹主力加一匹值搏冷腳 ${fmtH(darkHorse)}，只係 ${lines} 注，模擬命中連贏 ${hitProb}%！`;
+    altText = `各腳：${legs.map((n) => `${n}號${byNo.get(n)?.name_zh || ""}(${byNo.get(n)?.market_odds || "-"}x)`).join("、")}`;
+  } else if (preset.id === "trio_box4") {
+    const pick4 = [
+      ...new Set([
+        ...byRel.slice(0, 3).map((s) => s.number),
+        darkHorse.number,
+        ...byRel.slice(3, 5).map((s) => s.number),
+      ]),
+    ].slice(0, Math.min(4, standings.length));
+    horses = pick4;
+    lines = pick4.length >= 4 ? 4 : 1;
+    let cnt = 0;
+    for (let i = 0; i < pick4.length; i++) {
+      for (let j = i + 1; j < pick4.length; j++) {
+        for (let k = j + 1; k < pick4.length; k++) {
+          const tk = [pick4[i], pick4[j], pick4[k]].sort((a, b) => a - b).join("-");
+          cnt += trioCounts[tk] || 0;
+        }
+      }
+    }
+    hitProb = Math.round((cnt / numSim) * 1000) / 10;
+    selection = `${pick4.join(", ")} 號 四駒單T複式（${lines}注）`;
+    comment = `4 駒單T複式只係 4 注（$${lines * cleanUnit}），揀齊三強配值搏冷腳 ${fmtH(darkHorse)}，無論頭三名邊個排先後都中（模擬命中率 ${hitProb}%），博高倍單T最抵玩！`;
+    altText = `入選馬匹：${pick4.map((n) => `${n}號${byNo.get(n)?.name_zh || ""}`).join("、")}`;
+  } else if (preset.id === "f4_box5") {
+    const pick5 = [
+      ...new Set([
+        ...byRel.slice(0, 4).map((s) => s.number),
+        darkHorse.number,
+        ...byRel.slice(4, 6).map((s) => s.number),
+      ]),
+    ].slice(0, Math.min(5, standings.length));
+    horses = pick5;
+    lines = pick5.length >= 5 ? 5 : 1;
+    let cnt = 0;
+    for (let i = 0; i < pick5.length; i++) {
+      for (let j = i + 1; j < pick5.length; j++) {
+        for (let k = j + 1; k < pick5.length; k++) {
+          for (let l = k + 1; l < pick5.length; l++) {
+            const fk = [pick5[i], pick5[j], pick5[k], pick5[l]].sort((a, b) => a - b).join("-");
+            cnt += f4Counts[fk] || 0;
+          }
+        }
+      }
+    }
+    hitProb = Math.round((cnt / numSim) * 1000) / 10;
+    selection = `${pick5.join(", ")} 號 五駒四連環複式（${lines}注）`;
+    comment = `5 駒四連環複式只須 5 注（$${lines * cleanUnit}），包頭四名不分次序！模擬命中率 ${hitProb}%，一有冷腳殺入第四名派彩即刻倍增！`;
+    altText = `入選馬匹：${pick5.map((n) => `${n}號${byNo.get(n)?.name_zh || ""}`).join("、")}`;
+  }
+
+  return {
+    presetId: preset.id,
+    label: preset.label,
+    short: preset.short,
+    tag: preset.tag,
+    pool: preset.pool,
+    selection,
+    horses,
+    lines,
+    unitStake: cleanUnit,
+    totalStake: cleanUnit * lines,
+    hitProb,
+    comment,
+    altText,
+  };
 }
 
 /**
@@ -7198,9 +7631,139 @@ function sendBrowserNotification(title, body) {
  */
 
 const LEDGER_STORAGE_KEY = "hkjc_bet_ledger_v1";
+const LEDGER_TOMBSTONES_KEY = "hkjc_bet_ledger_tombstones_v1";
+const TOMBSTONE_TTL_MS = 30 * 24 * 3600 * 1000;
 
 function _hasChromeLedgerStore() {
   return typeof chrome !== "undefined" && Boolean(chrome?.storage?.local);
+}
+
+function _pruneTombstones(map) {
+  const out = {};
+  const cutoff = Date.now() - TOMBSTONE_TTL_MS;
+  if (map && typeof map === "object") {
+    for (const [k, ts] of Object.entries(map)) {
+      if (typeof ts === "number" && ts >= cutoff) out[k] = ts;
+    }
+  }
+  return out;
+}
+
+async function loadLedgerTombstones() {
+  if (_hasChromeLedgerStore()) {
+    return new Promise((resolve) => {
+      chrome.storage.local.get([LEDGER_TOMBSTONES_KEY], (res) => {
+        resolve(_pruneTombstones(res?.[LEDGER_TOMBSTONES_KEY] || {}));
+      });
+    });
+  }
+  try {
+    const raw = localStorage.getItem(LEDGER_TOMBSTONES_KEY);
+    return _pruneTombstones(raw ? JSON.parse(raw) : {});
+  } catch {
+    return {};
+  }
+}
+
+async function saveLedgerTombstones(map) {
+  const clean = _pruneTombstones(map);
+  if (_hasChromeLedgerStore()) {
+    return new Promise((resolve) => {
+      chrome.storage.local.set({ [LEDGER_TOMBSTONES_KEY]: clean }, () => resolve(clean));
+    });
+  }
+  try {
+    localStorage.setItem(LEDGER_TOMBSTONES_KEY, JSON.stringify(clean));
+  } catch {}
+  return clean;
+}
+
+async function recordLedgerDeletion(id) {
+  if (!id) return;
+  const cur = await loadLedgerTombstones();
+  cur[id] = Date.now();
+  await saveLedgerTombstones(cur);
+  return cur;
+}
+
+function mergeLedgerData(localEntries, localTombstones, remoteEntries, remoteTombstones) {
+  const tomb = _pruneTombstones({ ...(localTombstones || {}) });
+  for (const [id, ts] of Object.entries(remoteTombstones || {})) {
+    if (typeof ts === "number" && (!tomb[id] || ts > tomb[id])) tomb[id] = ts;
+  }
+
+  const stampOf = (e) => Number(e?.updatedAt || e?.settledAt || e?.createdAt || 0);
+  const byId = new Map();
+
+  for (const list of [localEntries || [], remoteEntries || []]) {
+    for (const raw of list) {
+      if (!raw || !raw.id) continue;
+      const e = raw.updatedAt ? raw : { ...raw, updatedAt: stampOf(raw) };
+      const existing = byId.get(e.id);
+      if (!existing || stampOf(e) > stampOf(existing)) {
+        byId.set(e.id, e);
+      }
+    }
+  }
+
+  // Drop deleted tombstones & deduplicate matching sourceKey
+  const alive = [];
+  for (const e of byId.values()) {
+    const delTs = tomb[e.id];
+    if (delTs && delTs >= stampOf(e)) continue;
+    alive.push(e);
+  }
+
+  const bySrc = new Map();
+  const deduped = [];
+  for (const e of alive) {
+    if (!e.sourceKey) {
+      deduped.push(e);
+      continue;
+    }
+    const prev = bySrc.get(e.sourceKey);
+    if (!prev) {
+      bySrc.set(e.sourceKey, e);
+    } else {
+      const prevSettled = prev.status !== "pending";
+      const curSettled = e.status !== "pending";
+      if ((curSettled && !prevSettled) || (curSettled === prevSettled && stampOf(e) > stampOf(prev))) {
+        bySrc.set(e.sourceKey, e);
+      }
+    }
+  }
+  for (const e of bySrc.values()) deduped.push(e);
+
+  deduped.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  return { entries: deduped.slice(0, 600), tombstones: tomb };
+}
+
+function exportSyncBackupJson(bundle) {
+  const payload = {
+    schema: "HKJC_SHENGOR_SYNC_V1",
+    exportedAt: Date.now(),
+    ...bundle,
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  const stamp = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+  a.href = url;
+  a.download = `HKJC_神哥數據同步備份_${stamp}.json`;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => {
+    a.remove();
+    URL.revokeObjectURL(url);
+  }, 500);
+}
+
+function parseSyncBackupJson(rawText) {
+  const data = JSON.parse(rawText);
+  if (!data || data.schema !== "HKJC_SHENGOR_SYNC_V1") {
+    throw new Error("非有效嘅神哥同步備份檔");
+  }
+  return data;
 }
 
 async function loadLedgerEntries() {
@@ -7253,9 +7816,11 @@ function createLedgerEntry({
   const cleanLines = Math.max(1, Math.round(Number(lines) || 1));
   const cleanStake = Math.max(10, Math.round(Number(stake) || cleanLines * 10));
   const cleanUnit = Math.max(10, Math.round(Number(unitStake) || cleanStake / cleanLines));
+  const now = Date.now();
   return {
-    id: `bet_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-    createdAt: Date.now(),
+    id: `bet_${now}_${Math.random().toString(36).slice(2, 7)}`,
+    createdAt: now,
+    updatedAt: now,
     settledAt: null,
     date: date || new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10),
     venue: venue || "沙田",
@@ -7287,8 +7852,9 @@ function toggleTicketInLedger(entries, payload) {
   if (existingIdx >= 0) {
     // Only toggle-remove if still unsettled; if already settled, keep record safe!
     if (list[existingIdx].status === "pending") {
+      const removed = list[existingIdx];
       list.splice(existingIdx, 1);
-      return { entries: list, action: "removed" };
+      return { entries: list, action: "removed", removedId: removed.id };
     }
     return { entries: list, action: "already_settled", entry: list[existingIdx] };
   }
@@ -7305,28 +7871,30 @@ function addManualLedgerEntry(entries, payload) {
 }
 
 function settleLedgerEntry(entries, id, { status, payout = 0 }) {
+  const now = Date.now();
   return (entries || []).map((e) => {
     if (e.id !== id) return e;
     if (status === "win") {
       const cleanPayout = Math.max(0, Math.round(Number(payout) * 10) / 10);
-      return { ...e, status: "win", payout: cleanPayout, settledAt: Date.now() };
+      return { ...e, status: "win", payout: cleanPayout, settledAt: now, updatedAt: now };
     }
     if (status === "lose") {
-      return { ...e, status: "lose", payout: 0, settledAt: Date.now() };
+      return { ...e, status: "lose", payout: 0, settledAt: now, updatedAt: now };
     }
     if (status === "refund") {
-      return { ...e, status: "refund", payout: e.stake, settledAt: Date.now() };
+      return { ...e, status: "refund", payout: e.stake, settledAt: now, updatedAt: now };
     }
-    return { ...e, status: "pending", payout: 0, settledAt: null };
+    return { ...e, status: "pending", payout: 0, settledAt: null, updatedAt: now };
   });
 }
 
 function settleRaceRemainingAsLose(entries, { date, raceNo }) {
   let count = 0;
+  const now = Date.now();
   const next = (entries || []).map((e) => {
     if (e.status === "pending" && e.date === date && Number(e.raceNo) === Number(raceNo)) {
       count++;
-      return { ...e, status: "lose", payout: 0, settledAt: Date.now() };
+      return { ...e, status: "lose", payout: 0, settledAt: now, updatedAt: now };
     }
     return e;
   });
@@ -7503,6 +8071,10 @@ const state = {
   ledgerFilterDate: "all",
   ledgerFilterStatus: "all",
   ledgerSettlingId: null,
+  activePresetId: "qpl_1",
+  presetUnitStake: 10,
+  extSyncConnected: false,
+  lastSyncAt: 0,
   isSpeaking: false,
   lastVoiceText: "",
   scheduleTimerId: null,
@@ -7607,12 +8179,21 @@ const els = {
   ledgerDateFilter: $("ledgerDateFilter"),
   ledgerStatusFilter: $("ledgerStatusFilter"),
   ledgerList: $("ledgerList"),
+  presetChips: $("presetChips"),
+  presetUnitBar: $("presetUnitBar"),
+  presetResultBox: $("presetResultBox"),
+  syncStatusPill: $("syncStatusPill"),
+  exportSyncBtn: $("exportSyncBtn"),
+  importSyncBtn: $("importSyncBtn"),
+  importSyncFile: $("importSyncFile"),
 };
 
 // Persistent Storage Helpers (localStorage + IndexedDB dual-layer for mobile Safari/Chrome)
 const STORAGE_MEETING_KEY = "hkjc_uploaded_meeting_v2";
 const STORAGE_PREFS_KEY = "hkjc_user_prefs_v2";
 const STORAGE_PLACED_KEY = "hkjc_placed_tickets_v1";
+const STORAGE_SYNC_META_KEY = "hkjc_sync_meta_v1";
+const SYNC_CHANNEL = "SHENGOR_SYNC_V1";
 
 function idbOpen() {
   return new Promise((resolve, reject) => {
@@ -7664,14 +8245,72 @@ async function idbDel(key) {
   } catch {}
 }
 
-async function saveUploadedMeeting(meeting) {
-  const payload = { savedAt: Date.now(), meeting };
+function loadLocalSyncMeta() {
+  try {
+    const raw = localStorage.getItem(STORAGE_SYNC_META_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveLocalSyncMeta(patch) {
+  const next = { ...loadLocalSyncMeta(), ...(patch || {}), lastSyncAt: Date.now() };
+  try {
+    localStorage.setItem(STORAGE_SYNC_META_KEY, JSON.stringify(next));
+  } catch {}
+  return next;
+}
+
+function updateSyncStatusUI(customMsg = "") {
+  if (!els.syncStatusPill) return;
+  if (customMsg) {
+    els.syncStatusPill.textContent = customMsg;
+    els.syncStatusPill.classList.toggle("connected", state.extSyncConnected);
+    return;
+  }
+  if (state.extSyncConnected) {
+    const tStr = state.lastSyncAt
+      ? new Date(state.lastSyncAt).toLocaleTimeString("zh-HK", { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" })
+      : "即時";
+    els.syncStatusPill.textContent = `🔗 已自動同步桌面 eWin 插件（${tStr}）`;
+    els.syncStatusPill.classList.add("connected");
+  } else {
+    els.syncStatusPill.textContent = "📱 跨裝置同步：同電腦裝 eWin 插件即自動同步（手機可用匯出／匯入）";
+    els.syncStatusPill.classList.remove("connected");
+  }
+}
+
+function pushStateToExtBridge(payload) {
+  if (!state.extSyncConnected) return;
+  try {
+    window.postMessage({ channel: SYNC_CHANNEL, dir: "web->ext", type: "PUSH_STATE", payload }, "*");
+  } catch {}
+}
+
+async function persistAndSyncLedger(nextEntries, { deletedId = null } = {}) {
+  let tombstones = await loadLedgerTombstones();
+  if (deletedId) {
+    tombstones = (await recordLedgerDeletion(deletedId)) || tombstones;
+  }
+  state.ledgerEntries = await saveLedgerEntries(nextEntries);
+  pushStateToExtBridge({ ledger: state.ledgerEntries, tombstones });
+  return state.ledgerEntries;
+}
+
+async function saveUploadedMeeting(meeting, { fromSync = false, savedAt = null } = {}) {
+  const ts = savedAt || Date.now();
+  const payload = { savedAt: ts, meeting };
   try {
     localStorage.setItem(STORAGE_MEETING_KEY, JSON.stringify(payload));
   } catch (e) {
     console.warn("localStorage quota warning, using IndexedDB:", e);
   }
   await idbSet(STORAGE_MEETING_KEY, payload);
+  const meta = saveLocalSyncMeta({ meetingUpdatedAt: ts });
+  if (!fromSync) {
+    pushStateToExtBridge({ meeting, meta });
+  }
 }
 
 async function loadSavedMeeting() {
@@ -7687,27 +8326,127 @@ async function loadSavedMeeting() {
   return null;
 }
 
-async function clearSavedMeeting() {
+async function clearSavedMeeting({ fromSync = false, clearedAt = null } = {}) {
+  const ts = clearedAt || Date.now();
   try {
     localStorage.removeItem(STORAGE_MEETING_KEY);
   } catch {}
   await idbDel(STORAGE_MEETING_KEY);
+  const meta = saveLocalSyncMeta({ meetingClearedAt: ts });
+  if (!fromSync) {
+    pushStateToExtBridge({ meeting: null, meta });
+  }
 }
 
-function saveUserPrefs() {
+function saveUserPrefs({ fromSync = false, updatedAt = null } = {}) {
+  const prefsObj = {
+    bankroll: state.bankroll,
+    risk: state.risk,
+    activeRaceNo: state.activeRaceNo,
+    oddsAutoIntervalMin: state.oddsAutoIntervalMin,
+    reminderLeadMin: state.reminderLeadMin,
+    reminderSoundOn: state.reminderSoundOn,
+    activePresetId: state.activePresetId,
+    presetUnitStake: state.presetUnitStake,
+  };
   try {
-    localStorage.setItem(
-      STORAGE_PREFS_KEY,
-      JSON.stringify({
+    localStorage.setItem(STORAGE_PREFS_KEY, JSON.stringify(prefsObj));
+  } catch {}
+  const meta = saveLocalSyncMeta({ prefsUpdatedAt: updatedAt || Date.now() });
+  if (!fromSync) {
+    pushStateToExtBridge({ prefs: prefsObj, meta });
+  }
+}
+
+async function applyRemoteSyncSnapshot(remote, { pushMergedBack = false } = {}) {
+  if (!remote || typeof remote !== "object") return;
+  const localMeta = loadLocalSyncMeta();
+  const rMeta = remote.meta || {};
+  let needBetRender = false;
+
+  // 1. Merge Ledger + Tombstones (only persist if actually changed!)
+  const localTomb = await loadLedgerTombstones();
+  const prevLedgerJson = JSON.stringify(state.ledgerEntries || []);
+  const prevTombJson = JSON.stringify(localTomb || {});
+  const merged = mergeLedgerData(state.ledgerEntries, localTomb, remote.ledger || [], remote.tombstones || {});
+  if (JSON.stringify(merged.entries) !== prevLedgerJson) {
+    state.ledgerEntries = await saveLedgerEntries(merged.entries);
+    needBetRender = true;
+  } else {
+    state.ledgerEntries = merged.entries;
+  }
+  if (JSON.stringify(merged.tombstones) !== prevTombJson) {
+    await saveLedgerTombstones(merged.tombstones);
+  }
+
+  // 2. Sync Uploaded PDF Meeting (newest timestamp wins)
+  const localUpd = Number(localMeta.meetingUpdatedAt || 0);
+  const localClr = Number(localMeta.meetingClearedAt || 0);
+  const remUpd = Number(rMeta.meetingUpdatedAt || 0);
+  const remClr = Number(rMeta.meetingClearedAt || 0);
+  const localSavedMeeting = state.isSavedUpload ? state.meeting : await loadSavedMeeting();
+
+  if (remote.meeting?.races?.length && remUpd > localUpd && remUpd >= remClr && remUpd >= localClr) {
+    await saveUploadedMeeting(remote.meeting, { fromSync: true, savedAt: remUpd });
+    if (state.sampleTemplate) {
+      runAllSimulations(remote.meeting, { preferredRaceNo: state.activeRaceNo, isSavedUpload: true });
+    }
+  } else if (!remote.meeting && remClr > localUpd && remClr > localClr && state.isSavedUpload) {
+    await clearSavedMeeting({ fromSync: true, clearedAt: remClr });
+    if (state.sampleTemplate) {
+      runAllSimulations(((x)=>JSON.parse(JSON.stringify(x)))(state.sampleTemplate), { isSavedUpload: false });
+    }
+  }
+
+  // 3. Sync Shared Prefs (newest timestamp wins)
+  const localPrefsTs = Number(localMeta.prefsUpdatedAt || 0);
+  const remPrefsTs = Number(rMeta.prefsUpdatedAt || 0);
+  if (remote.prefs && remPrefsTs > localPrefsTs) {
+    const p = remote.prefs;
+    if (p.bankroll >= 100) {
+      state.bankroll = p.bankroll;
+      if (els.bankrollInput) els.bankrollInput.value = p.bankroll;
+    }
+    if (["conservative", "balanced", "aggressive"].includes(p.risk)) {
+      state.risk = p.risk;
+      document.querySelectorAll(".risk-btn").forEach((x) => x.classList.toggle("active", x.dataset.risk === state.risk));
+    }
+    if (typeof p.reminderLeadMin === "number") state.reminderLeadMin = p.reminderLeadMin;
+    if (typeof p.reminderSoundOn === "boolean") state.reminderSoundOn = p.reminderSoundOn;
+    if (p.activePresetId) state.activePresetId = p.activePresetId;
+    if (p.presetUnitStake >= 10) state.presetUnitStake = p.presetUnitStake;
+    saveUserPrefs({ fromSync: true, updatedAt: remPrefsTs });
+    updateReminderControlsUI();
+    needBetRender = true;
+  }
+
+  renderLedger();
+  const sim = state.simulations[state.activeRaceNo];
+  if (sim) renderBetting(sim);
+  if (needBetRender) renderDailyPlan();
+
+  state.lastSyncAt = Date.now();
+  updateSyncStatusUI();
+
+  // Push merged superset back on initial handshake so both sides match identically
+  if (pushMergedBack) {
+    const finalMeta = loadLocalSyncMeta();
+    const activeSaved = state.isSavedUpload ? state.meeting : localSavedMeeting;
+    pushStateToExtBridge({
+      ledger: state.ledgerEntries,
+      tombstones: merged.tombstones,
+      meeting: activeSaved || null,
+      prefs: {
         bankroll: state.bankroll,
         risk: state.risk,
-        activeRaceNo: state.activeRaceNo,
-        oddsAutoIntervalMin: state.oddsAutoIntervalMin,
         reminderLeadMin: state.reminderLeadMin,
         reminderSoundOn: state.reminderSoundOn,
-      })
-    );
-  } catch {}
+        activePresetId: state.activePresetId,
+        presetUnitStake: state.presetUnitStake,
+      },
+      meta: finalMeta,
+    });
+  }
 }
 
 function loadUserPrefs() {
@@ -8024,6 +8763,97 @@ function updateExpertClockUI(sim) {
   }
 }
 
+function renderPresetPlaystyles(sim) {
+  if (!sim || !els.presetChips || !els.presetResultBox) return;
+
+  if (els.presetUnitBar) {
+    els.presetUnitBar.querySelectorAll(".preset-unit-btn").forEach((b) => {
+      b.classList.toggle("active", Number(b.dataset.unit) === state.presetUnitStake);
+    });
+  }
+
+  els.presetChips.innerHTML = PLAYSTYLE_PRESETS.map(
+    (p) =>
+      `<button class="preset-chip ${p.id === state.activePresetId ? "active" : ""}" data-pid="${p.id}">${p.label}</button>`
+  ).join("");
+
+  els.presetChips.querySelectorAll(".preset-chip").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.activePresetId = btn.dataset.pid;
+      saveUserPrefs();
+      renderPresetPlaystyles(sim);
+    });
+  });
+
+  const pick = buildPlaystylePresetPick(sim, state.activePresetId, state.presetUnitStake);
+  if (!pick) {
+    els.presetResultBox.innerHTML = `<div class="muted-xs">賽事資料不足，暫未能生成預設玩法推薦。</div>`;
+    return;
+  }
+
+  const meetingId = state.meeting?.meeting_id || "default";
+  const srcKey = `${meetingId}_R${sim.race_no}_preset_${pick.presetId}_${pick.unitStake}`;
+  const ledgerRec = findLedgerBySourceKey(state.ledgerEntries, srcKey);
+  const isPlaced = Boolean(ledgerRec);
+  const isExotic = pick.pool.includes("單T") || pick.pool.includes("四連環");
+  const stakeLabel =
+    pick.lines > 1
+      ? `${pick.lines}注×$${pick.unitStake} = HK$${pick.totalStake}`
+      : `1注×$${pick.unitStake} = HK$${pick.totalStake}`;
+  const btnText = !isPlaced
+    ? `📝 直接落飛入賬 (HK$${pick.totalStake})`
+    : ledgerRec.status === "win"
+    ? `🎉 已中 +$${Math.round(ledgerRec.payout - ledgerRec.stake)}`
+    : ledgerRec.status === "lose"
+    ? "❌ 已結算未中"
+    : ledgerRec.status === "refund"
+    ? "↩️ 已退款"
+    : "✅ 已入賬（點此取消）";
+
+  els.presetResultBox.className = `preset-result ${isPlaced ? "is-placed" : ""}`;
+  els.presetResultBox.innerHTML = `
+    <div class="pr-top">
+      <div class="t-badges-left">
+        <span class="pool-tag ${isExotic ? "exotic" : ""}">${pick.pool}</span>
+        <span class="exp-role-pill">${pick.tag}</span>
+      </div>
+      <span class="t-stake">${stakeLabel}</span>
+    </div>
+    <div class="pr-sel">第 ${sim.race_no} 場：${pick.selection}</div>
+    <div class="pr-comment">🎩 神哥貼士：${pick.comment}</div>
+    ${pick.altText ? `<div class="pr-alt">💡 ${pick.altText}</div>` : ""}
+    <div class="pr-foot">
+      <span class="pr-hit">📊 800場模擬命中率：${pick.hitProb}%</span>
+      <button id="presetLedgerBtn" class="place-check-btn ${isPlaced ? "placed" : ""}">${btnText}</button>
+    </div>
+  `;
+
+  const pBtn = document.getElementById("presetLedgerBtn");
+  if (pBtn) {
+    pBtn.addEventListener("click", async () => {
+      const res = toggleTicketInLedger(state.ledgerEntries, {
+        date: state.meeting?.date || "",
+        venue: state.meeting?.venue || "沙田",
+        raceNo: sim.race_no,
+        raceName: sim.race_name_zh,
+        pool: `${pick.pool}（預設）`,
+        selection: pick.selection,
+        lines: pick.lines,
+        unitStake: pick.unitStake,
+        stake: pick.totalStake,
+        sourceKey: srcKey,
+      });
+      if (res.action === "already_settled") {
+        switchTab("tabLedger");
+        return;
+      }
+      await persistAndSyncLedger(res.entries, { deletedId: res.action === "removed" ? res.removedId : null });
+      renderPresetPlaystyles(sim);
+      renderLedger();
+    });
+  }
+}
+
 function renderBetting(sim) {
   const race = state.meeting?.races.find((r) => r.race_no === sim.race_no);
   const trend = state.oddsTrendsByRace[sim.race_no] || { hasData: false, alerts: [] };
@@ -8057,6 +8887,7 @@ function renderBetting(sim) {
     els.expertSpeechBody.innerHTML = briefing.paragraphs.map((p) => `<p>${p}</p>`).join("");
   }
   renderExpertChat(sim.race_no);
+  renderPresetPlaystyles(sim);
 
   // 2. Mode badge & controls
   const modeInfo = sim.bet_mode_info || { mode: "hybrid", tag: "⚖️ 折衷雙膽", title: "" };
@@ -8158,7 +8989,7 @@ function renderBetting(sim) {
         switchTab("tabLedger");
         return;
       }
-      state.ledgerEntries = await saveLedgerEntries(res.entries);
+      await persistAndSyncLedger(res.entries, { deletedId: res.action === "removed" ? res.removedId : null });
       if (res.action === "added") state.placedTickets[k] = true;
       else delete state.placedTickets[k];
       savePlacedTickets();
@@ -8503,26 +9334,26 @@ function renderLedger() {
         const inp = els.ledgerList.querySelector(`.lc-payout-input[data-id="${id}"]`);
         const payout = Number(inp?.value || 0);
         state.ledgerSettlingId = null;
-        state.ledgerEntries = await saveLedgerEntries(settleLedgerEntry(state.ledgerEntries, id, { status: "win", payout }));
+        await persistAndSyncLedger(settleLedgerEntry(state.ledgerEntries, id, { status: "win", payout }));
       } else if (act === "lose") {
-        state.ledgerEntries = await saveLedgerEntries(settleLedgerEntry(state.ledgerEntries, id, { status: "lose" }));
+        await persistAndSyncLedger(settleLedgerEntry(state.ledgerEntries, id, { status: "lose" }));
       } else if (act === "refund") {
-        state.ledgerEntries = await saveLedgerEntries(settleLedgerEntry(state.ledgerEntries, id, { status: "refund" }));
+        await persistAndSyncLedger(settleLedgerEntry(state.ledgerEntries, id, { status: "refund" }));
       } else if (act === "undo") {
-        state.ledgerEntries = await saveLedgerEntries(settleLedgerEntry(state.ledgerEntries, id, { status: "pending" }));
+        await persistAndSyncLedger(settleLedgerEntry(state.ledgerEntries, id, { status: "pending" }));
       } else if (act === "batch-lose") {
         const res = settleRaceRemainingAsLose(state.ledgerEntries, {
           date: btn.dataset.date,
           raceNo: Number(btn.dataset.rno),
         });
-        state.ledgerEntries = await saveLedgerEntries(res.entries);
+        await persistAndSyncLedger(res.entries);
       } else if (act === "del") {
         const target = state.ledgerEntries.find((x) => x.id === id);
         if (target?.sourceKey) {
           delete state.placedTickets[target.sourceKey];
           savePlacedTickets();
         }
-        state.ledgerEntries = await saveLedgerEntries(deleteLedgerEntry(state.ledgerEntries, id));
+        await persistAndSyncLedger(deleteLedgerEntry(state.ledgerEntries, id), { deletedId: id });
       }
       renderLedger();
       const sim = state.simulations[state.activeRaceNo];
@@ -9023,7 +9854,7 @@ if (els.saveManualBetBtn) {
       unitStake: unit,
       stake: lines * unit,
     });
-    state.ledgerEntries = await saveLedgerEntries(res.entries);
+    await persistAndSyncLedger(res.entries);
     if (els.mbSelection) els.mbSelection.value = "";
     els.manualBetForm?.classList.add("hidden");
     renderLedger();
@@ -9044,6 +9875,72 @@ if (els.ledgerDateFilter) {
     renderLedger();
   });
 }
+if (els.presetUnitBar) {
+  els.presetUnitBar.querySelectorAll(".preset-unit-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.presetUnitStake = Math.max(10, Number(btn.dataset.unit) || 10);
+      saveUserPrefs();
+      const sim = state.simulations[state.activeRaceNo];
+      if (sim) renderPresetPlaystyles(sim);
+    });
+  });
+}
+
+// Cross-Device Sync Backup Export / Import (Phone <-> PC)
+if (els.exportSyncBtn) {
+  els.exportSyncBtn.addEventListener("click", async () => {
+    const [tombstones, savedMeeting] = await Promise.all([loadLedgerTombstones(), loadSavedMeeting()]);
+    const meta = loadLocalSyncMeta();
+    exportSyncBackupJson({
+      ledger: state.ledgerEntries,
+      tombstones,
+      meeting: state.isSavedUpload ? state.meeting : savedMeeting || null,
+      prefs: {
+        bankroll: state.bankroll,
+        risk: state.risk,
+        reminderLeadMin: state.reminderLeadMin,
+        reminderSoundOn: state.reminderSoundOn,
+        activePresetId: state.activePresetId,
+        presetUnitStake: state.presetUnitStake,
+      },
+      meta,
+    });
+    updateSyncStatusUI("✅ 已匯出同步備份檔（可喺桌面插件／另一部機按「📥 匯入同步檔」合併）");
+  });
+}
+if (els.importSyncBtn && els.importSyncFile) {
+  els.importSyncBtn.addEventListener("click", () => els.importSyncFile.click());
+  els.importSyncFile.addEventListener("change", async (e) => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    try {
+      const parsed = parseSyncBackupJson(await f.text());
+      await applyRemoteSyncSnapshot(parsed, { pushMergedBack: state.extSyncConnected });
+      updateSyncStatusUI(`✅ 已成功合併同步檔（現有 ${state.ledgerEntries.length} 筆賬簿記錄）`);
+    } catch (err) {
+      alert(`匯入同步檔失敗：${err.message || err}`);
+    } finally {
+      e.target.value = "";
+    }
+  });
+}
+
+// Live Two-Way Bridge Listener with Desktop eWin Extension (sync_bridge.js)
+window.addEventListener("message", async (ev) => {
+  if (ev.source !== window) return;
+  const msg = ev.data;
+  if (!msg || msg.channel !== SYNC_CHANNEL || msg.dir !== "ext->web") return;
+  state.extSyncConnected = true;
+  if (msg.type === "BRIDGE_READY") {
+    await applyRemoteSyncSnapshot(msg.payload, { pushMergedBack: true });
+  } else if (msg.type === "SYNC_SNAPSHOT") {
+    await applyRemoteSyncSnapshot(msg.payload, { pushMergedBack: false });
+  } else if (msg.type === "SYNC_ACK") {
+    state.lastSyncAt = msg.payload?.lastSyncAt || Date.now();
+    updateSyncStatusUI();
+  }
+});
+
 if (els.ledgerStatusFilter) {
   els.ledgerStatusFilter.querySelectorAll(".lf-btn").forEach((b) => {
     b.addEventListener("click", () => {
@@ -9222,8 +10119,11 @@ if ("serviceWorker" in navigator) {
     if (typeof prefs.reminderSoundOn === "boolean") {
       state.reminderSoundOn = prefs.reminderSoundOn;
     }
+    if (prefs.activePresetId) state.activePresetId = prefs.activePresetId;
+    if (prefs.presetUnitStake >= 10) state.presetUnitStake = prefs.presetUnitStake;
   }
   updateReminderControlsUI();
+  updateSyncStatusUI();
   scheduleOddsAutoRecorder();
   startRaceReminderClock();
 
@@ -9240,6 +10140,10 @@ if ("serviceWorker" in navigator) {
     } else {
       runAllSimulations(data, { preferredRaceNo: prefs?.activeRaceNo, isSavedUpload: false });
     }
+    // Request immediate two-way sync if Desktop eWin Extension (sync_bridge.js) is installed
+    try {
+      window.postMessage({ channel: SYNC_CHANNEL, dir: "web->ext", type: "REQUEST_SYNC" }, "*");
+    } catch {}
   } catch (err) {
     els.meetingSub.textContent = `載入失敗：${err.message}`;
   } finally {

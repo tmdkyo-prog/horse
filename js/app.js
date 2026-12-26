@@ -1,5 +1,13 @@
 import { TrackRenderer } from "./track_renderer.js";
-import { enrichMeetingClient, simulateRaceClient, buildTicketsForMode, buildParlayRecommendations, calcTicketStakeInfo } from "./engine.js";
+import {
+  enrichMeetingClient,
+  simulateRaceClient,
+  buildTicketsForMode,
+  buildParlayRecommendations,
+  calcTicketStakeInfo,
+  PLAYSTYLE_PRESETS,
+  buildPlaystylePresetPick,
+} from "./engine.js";
 import { parseHkjcPdfFile } from "./pdf_parser.js";
 import { exportBettingPlanPdf } from "./pdf_exporter.js";
 import {
@@ -27,6 +35,12 @@ import {
 import {
   loadLedgerEntries,
   saveLedgerEntries,
+  loadLedgerTombstones,
+  saveLedgerTombstones,
+  recordLedgerDeletion,
+  mergeLedgerData,
+  exportSyncBackupJson,
+  parseSyncBackupJson,
   findLedgerBySourceKey,
   toggleTicketInLedger,
   addManualLedgerEntry,
@@ -66,6 +80,10 @@ const state = {
   ledgerFilterDate: "all",
   ledgerFilterStatus: "all",
   ledgerSettlingId: null,
+  activePresetId: "qpl_1",
+  presetUnitStake: 10,
+  extSyncConnected: false,
+  lastSyncAt: 0,
   isSpeaking: false,
   lastVoiceText: "",
   scheduleTimerId: null,
@@ -170,12 +188,21 @@ const els = {
   ledgerDateFilter: $("ledgerDateFilter"),
   ledgerStatusFilter: $("ledgerStatusFilter"),
   ledgerList: $("ledgerList"),
+  presetChips: $("presetChips"),
+  presetUnitBar: $("presetUnitBar"),
+  presetResultBox: $("presetResultBox"),
+  syncStatusPill: $("syncStatusPill"),
+  exportSyncBtn: $("exportSyncBtn"),
+  importSyncBtn: $("importSyncBtn"),
+  importSyncFile: $("importSyncFile"),
 };
 
 // Persistent Storage Helpers (localStorage + IndexedDB dual-layer for mobile Safari/Chrome)
 const STORAGE_MEETING_KEY = "hkjc_uploaded_meeting_v2";
 const STORAGE_PREFS_KEY = "hkjc_user_prefs_v2";
 const STORAGE_PLACED_KEY = "hkjc_placed_tickets_v1";
+const STORAGE_SYNC_META_KEY = "hkjc_sync_meta_v1";
+const SYNC_CHANNEL = "SHENGOR_SYNC_V1";
 
 function idbOpen() {
   return new Promise((resolve, reject) => {
@@ -227,14 +254,72 @@ async function idbDel(key) {
   } catch {}
 }
 
-async function saveUploadedMeeting(meeting) {
-  const payload = { savedAt: Date.now(), meeting };
+function loadLocalSyncMeta() {
+  try {
+    const raw = localStorage.getItem(STORAGE_SYNC_META_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveLocalSyncMeta(patch) {
+  const next = { ...loadLocalSyncMeta(), ...(patch || {}), lastSyncAt: Date.now() };
+  try {
+    localStorage.setItem(STORAGE_SYNC_META_KEY, JSON.stringify(next));
+  } catch {}
+  return next;
+}
+
+function updateSyncStatusUI(customMsg = "") {
+  if (!els.syncStatusPill) return;
+  if (customMsg) {
+    els.syncStatusPill.textContent = customMsg;
+    els.syncStatusPill.classList.toggle("connected", state.extSyncConnected);
+    return;
+  }
+  if (state.extSyncConnected) {
+    const tStr = state.lastSyncAt
+      ? new Date(state.lastSyncAt).toLocaleTimeString("zh-HK", { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" })
+      : "即時";
+    els.syncStatusPill.textContent = `🔗 已自動同步桌面 eWin 插件（${tStr}）`;
+    els.syncStatusPill.classList.add("connected");
+  } else {
+    els.syncStatusPill.textContent = "📱 跨裝置同步：同電腦裝 eWin 插件即自動同步（手機可用匯出／匯入）";
+    els.syncStatusPill.classList.remove("connected");
+  }
+}
+
+function pushStateToExtBridge(payload) {
+  if (!state.extSyncConnected) return;
+  try {
+    window.postMessage({ channel: SYNC_CHANNEL, dir: "web->ext", type: "PUSH_STATE", payload }, "*");
+  } catch {}
+}
+
+async function persistAndSyncLedger(nextEntries, { deletedId = null } = {}) {
+  let tombstones = await loadLedgerTombstones();
+  if (deletedId) {
+    tombstones = (await recordLedgerDeletion(deletedId)) || tombstones;
+  }
+  state.ledgerEntries = await saveLedgerEntries(nextEntries);
+  pushStateToExtBridge({ ledger: state.ledgerEntries, tombstones });
+  return state.ledgerEntries;
+}
+
+async function saveUploadedMeeting(meeting, { fromSync = false, savedAt = null } = {}) {
+  const ts = savedAt || Date.now();
+  const payload = { savedAt: ts, meeting };
   try {
     localStorage.setItem(STORAGE_MEETING_KEY, JSON.stringify(payload));
   } catch (e) {
     console.warn("localStorage quota warning, using IndexedDB:", e);
   }
   await idbSet(STORAGE_MEETING_KEY, payload);
+  const meta = saveLocalSyncMeta({ meetingUpdatedAt: ts });
+  if (!fromSync) {
+    pushStateToExtBridge({ meeting, meta });
+  }
 }
 
 async function loadSavedMeeting() {
@@ -250,27 +335,127 @@ async function loadSavedMeeting() {
   return null;
 }
 
-async function clearSavedMeeting() {
+async function clearSavedMeeting({ fromSync = false, clearedAt = null } = {}) {
+  const ts = clearedAt || Date.now();
   try {
     localStorage.removeItem(STORAGE_MEETING_KEY);
   } catch {}
   await idbDel(STORAGE_MEETING_KEY);
+  const meta = saveLocalSyncMeta({ meetingClearedAt: ts });
+  if (!fromSync) {
+    pushStateToExtBridge({ meeting: null, meta });
+  }
 }
 
-function saveUserPrefs() {
+function saveUserPrefs({ fromSync = false, updatedAt = null } = {}) {
+  const prefsObj = {
+    bankroll: state.bankroll,
+    risk: state.risk,
+    activeRaceNo: state.activeRaceNo,
+    oddsAutoIntervalMin: state.oddsAutoIntervalMin,
+    reminderLeadMin: state.reminderLeadMin,
+    reminderSoundOn: state.reminderSoundOn,
+    activePresetId: state.activePresetId,
+    presetUnitStake: state.presetUnitStake,
+  };
   try {
-    localStorage.setItem(
-      STORAGE_PREFS_KEY,
-      JSON.stringify({
+    localStorage.setItem(STORAGE_PREFS_KEY, JSON.stringify(prefsObj));
+  } catch {}
+  const meta = saveLocalSyncMeta({ prefsUpdatedAt: updatedAt || Date.now() });
+  if (!fromSync) {
+    pushStateToExtBridge({ prefs: prefsObj, meta });
+  }
+}
+
+async function applyRemoteSyncSnapshot(remote, { pushMergedBack = false } = {}) {
+  if (!remote || typeof remote !== "object") return;
+  const localMeta = loadLocalSyncMeta();
+  const rMeta = remote.meta || {};
+  let needBetRender = false;
+
+  // 1. Merge Ledger + Tombstones (only persist if actually changed!)
+  const localTomb = await loadLedgerTombstones();
+  const prevLedgerJson = JSON.stringify(state.ledgerEntries || []);
+  const prevTombJson = JSON.stringify(localTomb || {});
+  const merged = mergeLedgerData(state.ledgerEntries, localTomb, remote.ledger || [], remote.tombstones || {});
+  if (JSON.stringify(merged.entries) !== prevLedgerJson) {
+    state.ledgerEntries = await saveLedgerEntries(merged.entries);
+    needBetRender = true;
+  } else {
+    state.ledgerEntries = merged.entries;
+  }
+  if (JSON.stringify(merged.tombstones) !== prevTombJson) {
+    await saveLedgerTombstones(merged.tombstones);
+  }
+
+  // 2. Sync Uploaded PDF Meeting (newest timestamp wins)
+  const localUpd = Number(localMeta.meetingUpdatedAt || 0);
+  const localClr = Number(localMeta.meetingClearedAt || 0);
+  const remUpd = Number(rMeta.meetingUpdatedAt || 0);
+  const remClr = Number(rMeta.meetingClearedAt || 0);
+  const localSavedMeeting = state.isSavedUpload ? state.meeting : await loadSavedMeeting();
+
+  if (remote.meeting?.races?.length && remUpd > localUpd && remUpd >= remClr && remUpd >= localClr) {
+    await saveUploadedMeeting(remote.meeting, { fromSync: true, savedAt: remUpd });
+    if (state.sampleTemplate) {
+      runAllSimulations(remote.meeting, { preferredRaceNo: state.activeRaceNo, isSavedUpload: true });
+    }
+  } else if (!remote.meeting && remClr > localUpd && remClr > localClr && state.isSavedUpload) {
+    await clearSavedMeeting({ fromSync: true, clearedAt: remClr });
+    if (state.sampleTemplate) {
+      runAllSimulations(structuredClone(state.sampleTemplate), { isSavedUpload: false });
+    }
+  }
+
+  // 3. Sync Shared Prefs (newest timestamp wins)
+  const localPrefsTs = Number(localMeta.prefsUpdatedAt || 0);
+  const remPrefsTs = Number(rMeta.prefsUpdatedAt || 0);
+  if (remote.prefs && remPrefsTs > localPrefsTs) {
+    const p = remote.prefs;
+    if (p.bankroll >= 100) {
+      state.bankroll = p.bankroll;
+      if (els.bankrollInput) els.bankrollInput.value = p.bankroll;
+    }
+    if (["conservative", "balanced", "aggressive"].includes(p.risk)) {
+      state.risk = p.risk;
+      document.querySelectorAll(".risk-btn").forEach((x) => x.classList.toggle("active", x.dataset.risk === state.risk));
+    }
+    if (typeof p.reminderLeadMin === "number") state.reminderLeadMin = p.reminderLeadMin;
+    if (typeof p.reminderSoundOn === "boolean") state.reminderSoundOn = p.reminderSoundOn;
+    if (p.activePresetId) state.activePresetId = p.activePresetId;
+    if (p.presetUnitStake >= 10) state.presetUnitStake = p.presetUnitStake;
+    saveUserPrefs({ fromSync: true, updatedAt: remPrefsTs });
+    updateReminderControlsUI();
+    needBetRender = true;
+  }
+
+  renderLedger();
+  const sim = state.simulations[state.activeRaceNo];
+  if (sim) renderBetting(sim);
+  if (needBetRender) renderDailyPlan();
+
+  state.lastSyncAt = Date.now();
+  updateSyncStatusUI();
+
+  // Push merged superset back on initial handshake so both sides match identically
+  if (pushMergedBack) {
+    const finalMeta = loadLocalSyncMeta();
+    const activeSaved = state.isSavedUpload ? state.meeting : localSavedMeeting;
+    pushStateToExtBridge({
+      ledger: state.ledgerEntries,
+      tombstones: merged.tombstones,
+      meeting: activeSaved || null,
+      prefs: {
         bankroll: state.bankroll,
         risk: state.risk,
-        activeRaceNo: state.activeRaceNo,
-        oddsAutoIntervalMin: state.oddsAutoIntervalMin,
         reminderLeadMin: state.reminderLeadMin,
         reminderSoundOn: state.reminderSoundOn,
-      })
-    );
-  } catch {}
+        activePresetId: state.activePresetId,
+        presetUnitStake: state.presetUnitStake,
+      },
+      meta: finalMeta,
+    });
+  }
 }
 
 function loadUserPrefs() {
@@ -587,6 +772,97 @@ function updateExpertClockUI(sim) {
   }
 }
 
+function renderPresetPlaystyles(sim) {
+  if (!sim || !els.presetChips || !els.presetResultBox) return;
+
+  if (els.presetUnitBar) {
+    els.presetUnitBar.querySelectorAll(".preset-unit-btn").forEach((b) => {
+      b.classList.toggle("active", Number(b.dataset.unit) === state.presetUnitStake);
+    });
+  }
+
+  els.presetChips.innerHTML = PLAYSTYLE_PRESETS.map(
+    (p) =>
+      `<button class="preset-chip ${p.id === state.activePresetId ? "active" : ""}" data-pid="${p.id}">${p.label}</button>`
+  ).join("");
+
+  els.presetChips.querySelectorAll(".preset-chip").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.activePresetId = btn.dataset.pid;
+      saveUserPrefs();
+      renderPresetPlaystyles(sim);
+    });
+  });
+
+  const pick = buildPlaystylePresetPick(sim, state.activePresetId, state.presetUnitStake);
+  if (!pick) {
+    els.presetResultBox.innerHTML = `<div class="muted-xs">賽事資料不足，暫未能生成預設玩法推薦。</div>`;
+    return;
+  }
+
+  const meetingId = state.meeting?.meeting_id || "default";
+  const srcKey = `${meetingId}_R${sim.race_no}_preset_${pick.presetId}_${pick.unitStake}`;
+  const ledgerRec = findLedgerBySourceKey(state.ledgerEntries, srcKey);
+  const isPlaced = Boolean(ledgerRec);
+  const isExotic = pick.pool.includes("單T") || pick.pool.includes("四連環");
+  const stakeLabel =
+    pick.lines > 1
+      ? `${pick.lines}注×$${pick.unitStake} = HK$${pick.totalStake}`
+      : `1注×$${pick.unitStake} = HK$${pick.totalStake}`;
+  const btnText = !isPlaced
+    ? `📝 直接落飛入賬 (HK$${pick.totalStake})`
+    : ledgerRec.status === "win"
+    ? `🎉 已中 +$${Math.round(ledgerRec.payout - ledgerRec.stake)}`
+    : ledgerRec.status === "lose"
+    ? "❌ 已結算未中"
+    : ledgerRec.status === "refund"
+    ? "↩️ 已退款"
+    : "✅ 已入賬（點此取消）";
+
+  els.presetResultBox.className = `preset-result ${isPlaced ? "is-placed" : ""}`;
+  els.presetResultBox.innerHTML = `
+    <div class="pr-top">
+      <div class="t-badges-left">
+        <span class="pool-tag ${isExotic ? "exotic" : ""}">${pick.pool}</span>
+        <span class="exp-role-pill">${pick.tag}</span>
+      </div>
+      <span class="t-stake">${stakeLabel}</span>
+    </div>
+    <div class="pr-sel">第 ${sim.race_no} 場：${pick.selection}</div>
+    <div class="pr-comment">🎩 神哥貼士：${pick.comment}</div>
+    ${pick.altText ? `<div class="pr-alt">💡 ${pick.altText}</div>` : ""}
+    <div class="pr-foot">
+      <span class="pr-hit">📊 800場模擬命中率：${pick.hitProb}%</span>
+      <button id="presetLedgerBtn" class="place-check-btn ${isPlaced ? "placed" : ""}">${btnText}</button>
+    </div>
+  `;
+
+  const pBtn = document.getElementById("presetLedgerBtn");
+  if (pBtn) {
+    pBtn.addEventListener("click", async () => {
+      const res = toggleTicketInLedger(state.ledgerEntries, {
+        date: state.meeting?.date || "",
+        venue: state.meeting?.venue || "沙田",
+        raceNo: sim.race_no,
+        raceName: sim.race_name_zh,
+        pool: `${pick.pool}（預設）`,
+        selection: pick.selection,
+        lines: pick.lines,
+        unitStake: pick.unitStake,
+        stake: pick.totalStake,
+        sourceKey: srcKey,
+      });
+      if (res.action === "already_settled") {
+        switchTab("tabLedger");
+        return;
+      }
+      await persistAndSyncLedger(res.entries, { deletedId: res.action === "removed" ? res.removedId : null });
+      renderPresetPlaystyles(sim);
+      renderLedger();
+    });
+  }
+}
+
 function renderBetting(sim) {
   const race = state.meeting?.races.find((r) => r.race_no === sim.race_no);
   const trend = state.oddsTrendsByRace[sim.race_no] || { hasData: false, alerts: [] };
@@ -620,6 +896,7 @@ function renderBetting(sim) {
     els.expertSpeechBody.innerHTML = briefing.paragraphs.map((p) => `<p>${p}</p>`).join("");
   }
   renderExpertChat(sim.race_no);
+  renderPresetPlaystyles(sim);
 
   // 2. Mode badge & controls
   const modeInfo = sim.bet_mode_info || { mode: "hybrid", tag: "⚖️ 折衷雙膽", title: "" };
@@ -721,7 +998,7 @@ function renderBetting(sim) {
         switchTab("tabLedger");
         return;
       }
-      state.ledgerEntries = await saveLedgerEntries(res.entries);
+      await persistAndSyncLedger(res.entries, { deletedId: res.action === "removed" ? res.removedId : null });
       if (res.action === "added") state.placedTickets[k] = true;
       else delete state.placedTickets[k];
       savePlacedTickets();
@@ -1066,26 +1343,26 @@ function renderLedger() {
         const inp = els.ledgerList.querySelector(`.lc-payout-input[data-id="${id}"]`);
         const payout = Number(inp?.value || 0);
         state.ledgerSettlingId = null;
-        state.ledgerEntries = await saveLedgerEntries(settleLedgerEntry(state.ledgerEntries, id, { status: "win", payout }));
+        await persistAndSyncLedger(settleLedgerEntry(state.ledgerEntries, id, { status: "win", payout }));
       } else if (act === "lose") {
-        state.ledgerEntries = await saveLedgerEntries(settleLedgerEntry(state.ledgerEntries, id, { status: "lose" }));
+        await persistAndSyncLedger(settleLedgerEntry(state.ledgerEntries, id, { status: "lose" }));
       } else if (act === "refund") {
-        state.ledgerEntries = await saveLedgerEntries(settleLedgerEntry(state.ledgerEntries, id, { status: "refund" }));
+        await persistAndSyncLedger(settleLedgerEntry(state.ledgerEntries, id, { status: "refund" }));
       } else if (act === "undo") {
-        state.ledgerEntries = await saveLedgerEntries(settleLedgerEntry(state.ledgerEntries, id, { status: "pending" }));
+        await persistAndSyncLedger(settleLedgerEntry(state.ledgerEntries, id, { status: "pending" }));
       } else if (act === "batch-lose") {
         const res = settleRaceRemainingAsLose(state.ledgerEntries, {
           date: btn.dataset.date,
           raceNo: Number(btn.dataset.rno),
         });
-        state.ledgerEntries = await saveLedgerEntries(res.entries);
+        await persistAndSyncLedger(res.entries);
       } else if (act === "del") {
         const target = state.ledgerEntries.find((x) => x.id === id);
         if (target?.sourceKey) {
           delete state.placedTickets[target.sourceKey];
           savePlacedTickets();
         }
-        state.ledgerEntries = await saveLedgerEntries(deleteLedgerEntry(state.ledgerEntries, id));
+        await persistAndSyncLedger(deleteLedgerEntry(state.ledgerEntries, id), { deletedId: id });
       }
       renderLedger();
       const sim = state.simulations[state.activeRaceNo];
@@ -1586,7 +1863,7 @@ if (els.saveManualBetBtn) {
       unitStake: unit,
       stake: lines * unit,
     });
-    state.ledgerEntries = await saveLedgerEntries(res.entries);
+    await persistAndSyncLedger(res.entries);
     if (els.mbSelection) els.mbSelection.value = "";
     els.manualBetForm?.classList.add("hidden");
     renderLedger();
@@ -1607,6 +1884,72 @@ if (els.ledgerDateFilter) {
     renderLedger();
   });
 }
+if (els.presetUnitBar) {
+  els.presetUnitBar.querySelectorAll(".preset-unit-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.presetUnitStake = Math.max(10, Number(btn.dataset.unit) || 10);
+      saveUserPrefs();
+      const sim = state.simulations[state.activeRaceNo];
+      if (sim) renderPresetPlaystyles(sim);
+    });
+  });
+}
+
+// Cross-Device Sync Backup Export / Import (Phone <-> PC)
+if (els.exportSyncBtn) {
+  els.exportSyncBtn.addEventListener("click", async () => {
+    const [tombstones, savedMeeting] = await Promise.all([loadLedgerTombstones(), loadSavedMeeting()]);
+    const meta = loadLocalSyncMeta();
+    exportSyncBackupJson({
+      ledger: state.ledgerEntries,
+      tombstones,
+      meeting: state.isSavedUpload ? state.meeting : savedMeeting || null,
+      prefs: {
+        bankroll: state.bankroll,
+        risk: state.risk,
+        reminderLeadMin: state.reminderLeadMin,
+        reminderSoundOn: state.reminderSoundOn,
+        activePresetId: state.activePresetId,
+        presetUnitStake: state.presetUnitStake,
+      },
+      meta,
+    });
+    updateSyncStatusUI("✅ 已匯出同步備份檔（可喺桌面插件／另一部機按「📥 匯入同步檔」合併）");
+  });
+}
+if (els.importSyncBtn && els.importSyncFile) {
+  els.importSyncBtn.addEventListener("click", () => els.importSyncFile.click());
+  els.importSyncFile.addEventListener("change", async (e) => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    try {
+      const parsed = parseSyncBackupJson(await f.text());
+      await applyRemoteSyncSnapshot(parsed, { pushMergedBack: state.extSyncConnected });
+      updateSyncStatusUI(`✅ 已成功合併同步檔（現有 ${state.ledgerEntries.length} 筆賬簿記錄）`);
+    } catch (err) {
+      alert(`匯入同步檔失敗：${err.message || err}`);
+    } finally {
+      e.target.value = "";
+    }
+  });
+}
+
+// Live Two-Way Bridge Listener with Desktop eWin Extension (sync_bridge.js)
+window.addEventListener("message", async (ev) => {
+  if (ev.source !== window) return;
+  const msg = ev.data;
+  if (!msg || msg.channel !== SYNC_CHANNEL || msg.dir !== "ext->web") return;
+  state.extSyncConnected = true;
+  if (msg.type === "BRIDGE_READY") {
+    await applyRemoteSyncSnapshot(msg.payload, { pushMergedBack: true });
+  } else if (msg.type === "SYNC_SNAPSHOT") {
+    await applyRemoteSyncSnapshot(msg.payload, { pushMergedBack: false });
+  } else if (msg.type === "SYNC_ACK") {
+    state.lastSyncAt = msg.payload?.lastSyncAt || Date.now();
+    updateSyncStatusUI();
+  }
+});
+
 if (els.ledgerStatusFilter) {
   els.ledgerStatusFilter.querySelectorAll(".lf-btn").forEach((b) => {
     b.addEventListener("click", () => {
@@ -1785,8 +2128,11 @@ if ("serviceWorker" in navigator) {
     if (typeof prefs.reminderSoundOn === "boolean") {
       state.reminderSoundOn = prefs.reminderSoundOn;
     }
+    if (prefs.activePresetId) state.activePresetId = prefs.activePresetId;
+    if (prefs.presetUnitStake >= 10) state.presetUnitStake = prefs.presetUnitStake;
   }
   updateReminderControlsUI();
+  updateSyncStatusUI();
   scheduleOddsAutoRecorder();
   startRaceReminderClock();
 
@@ -1804,6 +2150,10 @@ if ("serviceWorker" in navigator) {
     } else {
       runAllSimulations(data, { preferredRaceNo: prefs?.activeRaceNo, isSavedUpload: false });
     }
+    // Request immediate two-way sync if Desktop eWin Extension (sync_bridge.js) is installed
+    try {
+      window.postMessage({ channel: SYNC_CHANNEL, dir: "web->ext", type: "REQUEST_SYNC" }, "*");
+    } catch {}
   } catch (err) {
     els.meetingSub.textContent = `載入失敗：${err.message}`;
   } finally {

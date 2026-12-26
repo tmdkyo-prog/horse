@@ -10,9 +10,139 @@
  */
 
 const LEDGER_STORAGE_KEY = "hkjc_bet_ledger_v1";
+const LEDGER_TOMBSTONES_KEY = "hkjc_bet_ledger_tombstones_v1";
+const TOMBSTONE_TTL_MS = 30 * 24 * 3600 * 1000;
 
 function _hasChromeLedgerStore() {
   return typeof chrome !== "undefined" && Boolean(chrome?.storage?.local);
+}
+
+function _pruneTombstones(map) {
+  const out = {};
+  const cutoff = Date.now() - TOMBSTONE_TTL_MS;
+  if (map && typeof map === "object") {
+    for (const [k, ts] of Object.entries(map)) {
+      if (typeof ts === "number" && ts >= cutoff) out[k] = ts;
+    }
+  }
+  return out;
+}
+
+export async function loadLedgerTombstones() {
+  if (_hasChromeLedgerStore()) {
+    return new Promise((resolve) => {
+      chrome.storage.local.get([LEDGER_TOMBSTONES_KEY], (res) => {
+        resolve(_pruneTombstones(res?.[LEDGER_TOMBSTONES_KEY] || {}));
+      });
+    });
+  }
+  try {
+    const raw = localStorage.getItem(LEDGER_TOMBSTONES_KEY);
+    return _pruneTombstones(raw ? JSON.parse(raw) : {});
+  } catch {
+    return {};
+  }
+}
+
+export async function saveLedgerTombstones(map) {
+  const clean = _pruneTombstones(map);
+  if (_hasChromeLedgerStore()) {
+    return new Promise((resolve) => {
+      chrome.storage.local.set({ [LEDGER_TOMBSTONES_KEY]: clean }, () => resolve(clean));
+    });
+  }
+  try {
+    localStorage.setItem(LEDGER_TOMBSTONES_KEY, JSON.stringify(clean));
+  } catch {}
+  return clean;
+}
+
+export async function recordLedgerDeletion(id) {
+  if (!id) return;
+  const cur = await loadLedgerTombstones();
+  cur[id] = Date.now();
+  await saveLedgerTombstones(cur);
+  return cur;
+}
+
+export function mergeLedgerData(localEntries, localTombstones, remoteEntries, remoteTombstones) {
+  const tomb = _pruneTombstones({ ...(localTombstones || {}) });
+  for (const [id, ts] of Object.entries(remoteTombstones || {})) {
+    if (typeof ts === "number" && (!tomb[id] || ts > tomb[id])) tomb[id] = ts;
+  }
+
+  const stampOf = (e) => Number(e?.updatedAt || e?.settledAt || e?.createdAt || 0);
+  const byId = new Map();
+
+  for (const list of [localEntries || [], remoteEntries || []]) {
+    for (const raw of list) {
+      if (!raw || !raw.id) continue;
+      const e = raw.updatedAt ? raw : { ...raw, updatedAt: stampOf(raw) };
+      const existing = byId.get(e.id);
+      if (!existing || stampOf(e) > stampOf(existing)) {
+        byId.set(e.id, e);
+      }
+    }
+  }
+
+  // Drop deleted tombstones & deduplicate matching sourceKey
+  const alive = [];
+  for (const e of byId.values()) {
+    const delTs = tomb[e.id];
+    if (delTs && delTs >= stampOf(e)) continue;
+    alive.push(e);
+  }
+
+  const bySrc = new Map();
+  const deduped = [];
+  for (const e of alive) {
+    if (!e.sourceKey) {
+      deduped.push(e);
+      continue;
+    }
+    const prev = bySrc.get(e.sourceKey);
+    if (!prev) {
+      bySrc.set(e.sourceKey, e);
+    } else {
+      const prevSettled = prev.status !== "pending";
+      const curSettled = e.status !== "pending";
+      if ((curSettled && !prevSettled) || (curSettled === prevSettled && stampOf(e) > stampOf(prev))) {
+        bySrc.set(e.sourceKey, e);
+      }
+    }
+  }
+  for (const e of bySrc.values()) deduped.push(e);
+
+  deduped.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  return { entries: deduped.slice(0, 600), tombstones: tomb };
+}
+
+export function exportSyncBackupJson(bundle) {
+  const payload = {
+    schema: "HKJC_SHENGOR_SYNC_V1",
+    exportedAt: Date.now(),
+    ...bundle,
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  const stamp = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+  a.href = url;
+  a.download = `HKJC_神哥數據同步備份_${stamp}.json`;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => {
+    a.remove();
+    URL.revokeObjectURL(url);
+  }, 500);
+}
+
+export function parseSyncBackupJson(rawText) {
+  const data = JSON.parse(rawText);
+  if (!data || data.schema !== "HKJC_SHENGOR_SYNC_V1") {
+    throw new Error("非有效嘅神哥同步備份檔");
+  }
+  return data;
 }
 
 export async function loadLedgerEntries() {
@@ -65,9 +195,11 @@ export function createLedgerEntry({
   const cleanLines = Math.max(1, Math.round(Number(lines) || 1));
   const cleanStake = Math.max(10, Math.round(Number(stake) || cleanLines * 10));
   const cleanUnit = Math.max(10, Math.round(Number(unitStake) || cleanStake / cleanLines));
+  const now = Date.now();
   return {
-    id: `bet_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-    createdAt: Date.now(),
+    id: `bet_${now}_${Math.random().toString(36).slice(2, 7)}`,
+    createdAt: now,
+    updatedAt: now,
     settledAt: null,
     date: date || new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10),
     venue: venue || "沙田",
@@ -99,8 +231,9 @@ export function toggleTicketInLedger(entries, payload) {
   if (existingIdx >= 0) {
     // Only toggle-remove if still unsettled; if already settled, keep record safe!
     if (list[existingIdx].status === "pending") {
+      const removed = list[existingIdx];
       list.splice(existingIdx, 1);
-      return { entries: list, action: "removed" };
+      return { entries: list, action: "removed", removedId: removed.id };
     }
     return { entries: list, action: "already_settled", entry: list[existingIdx] };
   }
@@ -117,28 +250,30 @@ export function addManualLedgerEntry(entries, payload) {
 }
 
 export function settleLedgerEntry(entries, id, { status, payout = 0 }) {
+  const now = Date.now();
   return (entries || []).map((e) => {
     if (e.id !== id) return e;
     if (status === "win") {
       const cleanPayout = Math.max(0, Math.round(Number(payout) * 10) / 10);
-      return { ...e, status: "win", payout: cleanPayout, settledAt: Date.now() };
+      return { ...e, status: "win", payout: cleanPayout, settledAt: now, updatedAt: now };
     }
     if (status === "lose") {
-      return { ...e, status: "lose", payout: 0, settledAt: Date.now() };
+      return { ...e, status: "lose", payout: 0, settledAt: now, updatedAt: now };
     }
     if (status === "refund") {
-      return { ...e, status: "refund", payout: e.stake, settledAt: Date.now() };
+      return { ...e, status: "refund", payout: e.stake, settledAt: now, updatedAt: now };
     }
-    return { ...e, status: "pending", payout: 0, settledAt: null };
+    return { ...e, status: "pending", payout: 0, settledAt: null, updatedAt: now };
   });
 }
 
 export function settleRaceRemainingAsLose(entries, { date, raceNo }) {
   let count = 0;
+  const now = Date.now();
   const next = (entries || []).map((e) => {
     if (e.status === "pending" && e.date === date && Number(e.raceNo) === Number(raceNo)) {
       count++;
-      return { ...e, status: "lose", payout: 0, settledAt: Date.now() };
+      return { ...e, status: "lose", payout: 0, settledAt: now, updatedAt: now };
     }
     return e;
   });

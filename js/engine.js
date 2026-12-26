@@ -1288,7 +1288,7 @@ export function simulateRaceClient(race, { numSimulations = 800, bankrollPerRace
     commentMap[h.number] = res.comment;
   }
 
-  const wins = {}, top2 = {}, top3 = {}, top4 = {}, pairQ = {}, trioCounts = {}, f4Counts = {};
+  const wins = {}, top2 = {}, top3 = {}, top4 = {}, pairQ = {}, pairQpl = {}, trioCounts = {}, f4Counts = {};
   for (const h of horses) {
     wins[h.number] = 0;
     top2[h.number] = 0;
@@ -1324,7 +1324,14 @@ export function simulateRaceClient(race, { numSimulations = 800, bankrollPerRace
     const qKey = `${Math.min(order[0], order[1])}-${Math.max(order[0], order[1])}`;
     pairQ[qKey] = (pairQ[qKey] || 0) + 1;
     if (order.length >= 3) {
-      const tKey = order.slice(0, 3).sort((a, b) => a - b).join("-");
+      const top3Arr = order.slice(0, 3);
+      for (let a = 0; a < 3; a++) {
+        for (let b = a + 1; b < 3; b++) {
+          const pKey = `${Math.min(top3Arr[a], top3Arr[b])}-${Math.max(top3Arr[a], top3Arr[b])}`;
+          pairQpl[pKey] = (pairQpl[pKey] || 0) + 1;
+        }
+      }
+      const tKey = [...top3Arr].sort((a, b) => a - b).join("-");
       trioCounts[tKey] = (trioCounts[tKey] || 0) + 1;
     }
     if (order.length >= 4) {
@@ -1437,6 +1444,7 @@ export function simulateRaceClient(race, { numSimulations = 800, bankrollPerRace
     bet_mode: activeMode,
     bet_mode_info: modeInfo,
     pair_q: pairQ,
+    pair_qpl: pairQpl,
     trio_counts: trioCounts,
     f4_counts: f4Counts,
     exotic_analysis: exoticAnalysis,
@@ -1642,4 +1650,257 @@ export function buildParlayRecommendations(meeting, simulations, { bankroll = 18
   }
 
   return parlays;
+}
+
+export const PLAYSTYLE_PRESETS = [
+  { id: "qpl_1", label: "🎯 1注 位置Q", short: "1注位置Q", pool: "位置Q QPL", lines: 1, tag: "小注最穩" },
+  { id: "qpl_value", label: "💎 1注 冷門位置Q", short: "1注冷QPL", pool: "位置Q QPL", lines: 1, tag: "刀仔搏冷" },
+  { id: "win_1", label: "🥇 1注 獨贏", short: "1注獨贏", pool: "獨贏 WIN", lines: 1, tag: "一槍過" },
+  { id: "pla_1", label: "🛡️ 1注 位置", short: "1注位置", pool: "位置 PLA", lines: 1, tag: "穩收三甲" },
+  { id: "qin_1", label: "⚔️ 1注 連贏", short: "1注連贏", pool: "連贏 QIN", lines: 1, tag: "精選Q" },
+  { id: "wp_2", label: "💰 獨贏+位置", short: "WP 2注", pool: "獨贏+位置 WP", lines: 2, tag: "進可攻退可守" },
+  { id: "qpl_box3", label: "🔗 位置Q 3駒串", short: "3駒位置Q", pool: "位置Q QPL", lines: 3, tag: "高命中" },
+  { id: "qin_banker3", label: "🔥 連贏 1膽拖3", short: "連贏膽拖3", pool: "連贏 QIN", lines: 3, tag: "重心拖冷" },
+  { id: "trio_box4", label: "🏆 單T 4駒複式", short: "單T 4駒", pool: "單T TRIO", lines: 4, tag: "中三甲" },
+  { id: "f4_box5", label: "🎲 四連環 5駒複式", short: "四連環 5駒", pool: "四連環 F4", lines: 5, tag: "高派彩" },
+];
+
+/**
+ * Build a targeted, exact-line recommendation for a user-chosen quick playstyle preset
+ * (e.g. "只買 1 注 $10 位置Q" on any race). Enforces HKJC >= $10/line rule strictly.
+ */
+export function buildPlaystylePresetPick(sim, presetId = "qpl_1", unitStake = 10) {
+  const preset = PLAYSTYLE_PRESETS.find((p) => p.id === presetId) || PLAYSTYLE_PRESETS[0];
+  const cleanUnit = Math.max(10, Math.round((Number(unitStake) || 10) / 10) * 10);
+  const standings = sim?.standings || [];
+  if (standings.length < 2) return null;
+
+  const numSim = Math.max(1, sim.num_simulations || 800);
+  const byNo = new Map(standings.map((s) => [s.number, s]));
+  const byRel = [...standings].sort(
+    (a, b) => (b.place_prob * 0.58 + b.q_prob * 0.42) - (a.place_prob * 0.58 + a.q_prob * 0.42)
+  );
+  const byPlace = [...standings].sort((a, b) => b.place_prob - a.place_prob || b.q_prob - a.q_prob);
+  const pairKey = (a, b) => (a < b ? `${a}-${b}` : `${b}-${a}`);
+  const pairQpl = sim.pair_qpl || {};
+  const pairQ = sim.pair_q || {};
+  const trioCounts = sim.trio_counts || {};
+  const f4Counts = sim.f4_counts || {};
+
+  const getQplProb = (a, b) => {
+    const cnt = pairQpl[pairKey(a, b)] || 0;
+    if (cnt > 0) return Math.round((cnt / numSim) * 1000) / 10;
+    const ha = byNo.get(a);
+    const hb = byNo.get(b);
+    return ha && hb ? Math.round(((ha.place_prob / 100) * (hb.place_prob / 100) * 0.9) * 1000) / 10 : 0;
+  };
+  const getQinProb = (a, b) => {
+    const cnt = pairQ[pairKey(a, b)] || 0;
+    return Math.round((cnt / numSim) * 1000) / 10;
+  };
+  const fmtH = (h) => `${h.number}號「${h.name_zh}」`;
+
+  const topPairsFromMap = (mapObj) =>
+    Object.entries(mapObj)
+      .map(([k, cnt]) => {
+        const [a, b] = k.split("-").map(Number);
+        return { a, b, cnt, prob: Math.round((cnt / numSim) * 1000) / 10 };
+      })
+      .filter((x) => byNo.has(x.a) && byNo.has(x.b))
+      .sort((x, y) => y.cnt - x.cnt);
+
+  const banker = byRel[0];
+  const darkHorse =
+    standings
+      .slice(1, 9)
+      .filter((s) => s.number !== banker.number && s.market_odds >= 7.0 && s.place_prob >= 18)
+      .sort((a, b) => b.ev - a.ev || b.place_prob - a.place_prob)[0] ||
+    standings.slice(1, 6).find((s) => s.number !== banker.number && s.number !== byRel[1]?.number) ||
+    byRel[2] ||
+    byRel[1];
+
+  let lines = preset.lines;
+  let selection = "";
+  let horses = [];
+  let hitProb = 0;
+  let comment = "";
+  let altText = "";
+
+  if (preset.id === "qpl_1") {
+    const sorted = topPairsFromMap(pairQpl);
+    const best = sorted[0] || { a: byRel[0].number, b: byRel[1].number, prob: getQplProb(byRel[0].number, byRel[1].number) };
+    const alt = sorted.find((x) => !(x.a === best.a && x.b === best.b));
+    const h1 = byNo.get(best.a);
+    const h2 = byNo.get(best.b);
+    // Order stronger horse first
+    const [pA, pB] = (h1.place_prob >= h2.place_prob) ? [h1, h2] : [h2, h1];
+    horses = [pA.number, pB.number];
+    selection = `${pA.number}號 ${pA.name_zh} ＋ ${pB.number}號 ${pB.name_zh}（單式 1注）`;
+    hitProb = best.prob;
+    comment = `只想落 1 注位置Q，神哥首推 ${fmtH(pA)}（${pA.draw}檔・上名率 ${pA.place_prob}%）拍 ${fmtH(pB)}（${pB.draw}檔・上名率 ${pB.place_prob}%）！800場模擬入面，佢哋兩隻齊入三甲機率最高（${hitProb}%），只要兩隻一齊上名就收錢，最啱小注穩陣！`;
+    if (alt) {
+      const a1 = byNo.get(alt.a);
+      const a2 = byNo.get(alt.b);
+      altText = `次選備用：${a1.number}號 ${a1.name_zh} ＋ ${a2.number}號 ${a2.name_zh}（模擬同入三甲 ${alt.prob}%）`;
+    }
+  } else if (preset.id === "qpl_value") {
+    const h1 = banker;
+    const h2 = darkHorse;
+    horses = [h1.number, h2.number];
+    hitProb = getQplProb(h1.number, h2.number);
+    selection = `${h1.number}號 ${h1.name_zh} ＋ ${h2.number}號 ${h2.name_zh}（冷門單式 1注）`;
+    comment = `想 $10 刀仔搏分頭好啲嘅位置Q？用最穩重心 ${fmtH(h1)}（上名率 ${h1.place_prob}%）配值搏半冷 ${fmtH(h2)}（盤口 ${h2.market_odds}倍・上名率 ${h2.place_prob}%），模擬齊入三甲有 ${hitProb}%，一入三甲派彩隨時好過熱門 QPL 一大截！`;
+    const altDark = standings
+      .slice(1, 10)
+      .filter((s) => s.number !== h1.number && s.number !== h2.number && s.place_prob >= 15)
+      .sort((a, b) => b.ev - a.ev)[0];
+    if (altDark) {
+      altText = `另類冷腳配搭：${h1.number}號 ${h1.name_zh} ＋ ${altDark.number}號 ${altDark.name_zh}（${altDark.market_odds}倍・模擬 ${getQplProb(h1.number, altDark.number)}%）`;
+    }
+  } else if (preset.id === "win_1") {
+    const top1 = standings[0];
+    const altWin = standings.slice(1, 6).sort((a, b) => b.ev - a.ev)[0] || standings[1];
+    horses = [top1.number];
+    hitProb = top1.win_prob;
+    selection = `${top1.number}號 ${top1.name_zh}（獨贏 1注）`;
+    comment = `買 1 注獨贏要一槍過，今場首選 ${fmtH(top1)}（${top1.draw}檔・${top1.jockey}），模擬勝率全場最高 ${top1.win_prob}%（盤口 ${top1.market_odds}倍），${top1.comment_zh || "實力最佔優"}！`;
+    if (altWin) {
+      altText = `想搏高倍獨贏可改揀：${altWin.number}號 ${altWin.name_zh}（${altWin.market_odds}倍・勝率 ${altWin.win_prob}%）`;
+    }
+  } else if (preset.id === "pla_1") {
+    const bp = byPlace[0];
+    const altP = byPlace[1];
+    const pOdds = bp.place_odds || estPlaceOdds(bp.market_odds);
+    horses = [bp.number];
+    hitProb = bp.place_prob;
+    selection = `${bp.number}號 ${bp.name_zh}（位置 1注）`;
+    comment = `淨買 1 注位置求穩收，${fmtH(bp)} 上名率高達 ${bp.place_prob}%（估算位置 ${pOdds}倍），${bp.draw}檔跑法夠穩陣，入到前三位即收錢！`;
+    if (altP) {
+      altText = `次穩位置選擇：${altP.number}號 ${altP.name_zh}（上名率 ${altP.place_prob}%・盤口 ${altP.market_odds}倍）`;
+    }
+  } else if (preset.id === "qin_1") {
+    const sorted = topPairsFromMap(pairQ);
+    const best = sorted[0] || { a: byRel[0].number, b: byRel[1].number, prob: getQinProb(byRel[0].number, byRel[1].number) };
+    const alt = sorted.find((x) => !(x.a === best.a && x.b === best.b));
+    const h1 = byNo.get(best.a);
+    const h2 = byNo.get(best.b);
+    const [pA, pB] = (h1.win_prob >= h2.win_prob) ? [h1, h2] : [h2, h1];
+    horses = [pA.number, pB.number];
+    hitProb = best.prob;
+    selection = `${pA.number}號 ${pA.name_zh} ＋ ${pB.number}號 ${pB.name_zh}（單式 1注）`;
+    comment = `精選 1 注連贏（包頭二名），模擬入面 ${fmtH(pA)} 拍 ${fmtH(pB)} 串Q次數全場第一（命中率 ${hitProb}%），兩駒形勢最夾，一注過性價比最高！`;
+    if (alt) {
+      const a1 = byNo.get(alt.a);
+      const a2 = byNo.get(alt.b);
+      altText = `次選單式連贏：${a1.number}號 ${a1.name_zh} ＋ ${a2.number}號 ${a2.name_zh}（模擬串Q ${alt.prob}%）`;
+    }
+  } else if (preset.id === "wp_2") {
+    const top1 = standings[0];
+    horses = [top1.number];
+    lines = 2;
+    hitProb = top1.place_prob;
+    selection = `${top1.number}號 ${top1.name_zh}（1注獨贏 + 1注位置，共2注）`;
+    comment = `最經典進可攻退可守玩法！${fmtH(top1)} 勝率 ${top1.win_prob}%、上名率 ${top1.place_prob}%（盤口 ${top1.market_odds}倍），贏馬雙收，跑二三名都有位置打和或微利！`;
+    if (standings[1]) {
+      altText = `如果嫌頭馬偏熱，可改買半冷 WP：${darkHorse.number}號 ${darkHorse.name_zh}（${darkHorse.market_odds}倍）`;
+    }
+  } else if (preset.id === "qpl_box3") {
+    const picks = byRel.slice(0, Math.min(3, byRel.length));
+    horses = picks.map((h) => h.number);
+    lines = horses.length >= 3 ? 3 : 1;
+    if (horses.length === 3) {
+      const [a, b, c] = horses;
+      const tKey = [...horses].sort((x, y) => x - y).join("-");
+      const unionCnt =
+        (pairQpl[pairKey(a, b)] || 0) +
+        (pairQpl[pairKey(a, c)] || 0) +
+        (pairQpl[pairKey(b, c)] || 0) -
+        2 * (trioCounts[tKey] || 0);
+      hitProb = Math.max(0, Math.min(99, Math.round((unionCnt / numSim) * 1000) / 10));
+    } else {
+      hitProb = getQplProb(horses[0], horses[1]);
+    }
+    selection = `${horses.join(", ")} 號 三駒位置Q互串（${lines}注）`;
+    comment = `怕買死 1 注位置Q走漏一隻？揀 ${picks.map((h) => `${h.number}號「${h.name_zh}」`).join("、")} 互串 3 注，三隻入面只要有兩隻上名就收錢（模擬最少中一注機率高達 ${hitProb}%），中齊三隻更一口氣收足 3 條 QPL！`;
+    altText = `如果想加少少分頭，可用 ${darkHorse.number}號 ${darkHorse.name_zh}（${darkHorse.market_odds}倍）頂替第 3 駒`;
+  } else if (preset.id === "qin_banker3") {
+    const legs = [
+      ...new Set([
+        ...byRel.filter((s) => s.number !== banker.number).slice(0, 2).map((s) => s.number),
+        darkHorse.number,
+        ...byRel.filter((s) => s.number !== banker.number).slice(2, 4).map((s) => s.number),
+      ]),
+    ].slice(0, Math.min(3, standings.length - 1));
+    horses = [banker.number, ...legs];
+    lines = legs.length;
+    const hitCnt = legs.reduce((acc, l) => acc + (pairQ[pairKey(banker.number, l)] || 0), 0);
+    hitProb = Math.round((hitCnt / numSim) * 1000) / 10;
+    selection = `${banker.number}號 ${banker.name_zh} 膽 拖 ${legs.join(", ")} 號（${lines}注）`;
+    comment = `有心水穩膽想慳注碼？用 ${fmtH(banker)}（上名率 ${banker.place_prob}%）做膽，拖兩匹主力加一匹值搏冷腳 ${fmtH(darkHorse)}，只係 ${lines} 注，模擬命中連贏 ${hitProb}%！`;
+    altText = `各腳：${legs.map((n) => `${n}號${byNo.get(n)?.name_zh || ""}(${byNo.get(n)?.market_odds || "-"}x)`).join("、")}`;
+  } else if (preset.id === "trio_box4") {
+    const pick4 = [
+      ...new Set([
+        ...byRel.slice(0, 3).map((s) => s.number),
+        darkHorse.number,
+        ...byRel.slice(3, 5).map((s) => s.number),
+      ]),
+    ].slice(0, Math.min(4, standings.length));
+    horses = pick4;
+    lines = pick4.length >= 4 ? 4 : 1;
+    let cnt = 0;
+    for (let i = 0; i < pick4.length; i++) {
+      for (let j = i + 1; j < pick4.length; j++) {
+        for (let k = j + 1; k < pick4.length; k++) {
+          const tk = [pick4[i], pick4[j], pick4[k]].sort((a, b) => a - b).join("-");
+          cnt += trioCounts[tk] || 0;
+        }
+      }
+    }
+    hitProb = Math.round((cnt / numSim) * 1000) / 10;
+    selection = `${pick4.join(", ")} 號 四駒單T複式（${lines}注）`;
+    comment = `4 駒單T複式只係 4 注（$${lines * cleanUnit}），揀齊三強配值搏冷腳 ${fmtH(darkHorse)}，無論頭三名邊個排先後都中（模擬命中率 ${hitProb}%），博高倍單T最抵玩！`;
+    altText = `入選馬匹：${pick4.map((n) => `${n}號${byNo.get(n)?.name_zh || ""}`).join("、")}`;
+  } else if (preset.id === "f4_box5") {
+    const pick5 = [
+      ...new Set([
+        ...byRel.slice(0, 4).map((s) => s.number),
+        darkHorse.number,
+        ...byRel.slice(4, 6).map((s) => s.number),
+      ]),
+    ].slice(0, Math.min(5, standings.length));
+    horses = pick5;
+    lines = pick5.length >= 5 ? 5 : 1;
+    let cnt = 0;
+    for (let i = 0; i < pick5.length; i++) {
+      for (let j = i + 1; j < pick5.length; j++) {
+        for (let k = j + 1; k < pick5.length; k++) {
+          for (let l = k + 1; l < pick5.length; l++) {
+            const fk = [pick5[i], pick5[j], pick5[k], pick5[l]].sort((a, b) => a - b).join("-");
+            cnt += f4Counts[fk] || 0;
+          }
+        }
+      }
+    }
+    hitProb = Math.round((cnt / numSim) * 1000) / 10;
+    selection = `${pick5.join(", ")} 號 五駒四連環複式（${lines}注）`;
+    comment = `5 駒四連環複式只須 5 注（$${lines * cleanUnit}），包頭四名不分次序！模擬命中率 ${hitProb}%，一有冷腳殺入第四名派彩即刻倍增！`;
+    altText = `入選馬匹：${pick5.map((n) => `${n}號${byNo.get(n)?.name_zh || ""}`).join("、")}`;
+  }
+
+  return {
+    presetId: preset.id,
+    label: preset.label,
+    short: preset.short,
+    tag: preset.tag,
+    pool: preset.pool,
+    selection,
+    horses,
+    lines,
+    unitStake: cleanUnit,
+    totalStake: cleanUnit * lines,
+    hitProb,
+    comment,
+    altText,
+  };
 }
