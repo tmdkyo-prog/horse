@@ -121,17 +121,23 @@ function estimateMarketStrength(h, race) {
     }
   }
 
-  const jtFactor = 0.76 + (h.jockey_win_rate || 0.06) * 2.4 + (h.trainer_win_rate || 0.08) * 1.4;
+  const jtFactor = 0.84 + (h.jockey_win_rate || 0.06) * 1.4 + (h.trainer_win_rate || 0.08) * 1.0;
   let drawFactor = 1.0;
   if (isShaTinStraight(race)) {
-    drawFactor = h.draw >= 10 ? 1.12 : h.draw >= 6 ? 1.0 : 0.88;
+    drawFactor = h.draw >= 10 ? 1.14 : h.draw >= 6 ? 1.0 : 0.88;
   } else {
-    drawFactor = h.draw <= 5 ? 1.06 : h.draw <= 9 ? 0.99 : 0.89;
+    drawFactor = h.draw <= 5 ? 1.05 : h.draw <= 9 ? 0.99 : 0.91;
   }
-  const tdFactor = h.trk_dist_wins >= 2 ? 1.16 : h.trk_dist_wins === 1 ? 1.08 : (h.trk_dist_places >= 2 ? 1.04 : 0.96);
-  const clsFactor = h.class_change === "↓" ? 1.15 : h.class_change === "↑" ? 0.93 : 1.0;
+  const tdFactor = h.trk_dist_wins >= 2 ? 1.14 : h.trk_dist_wins === 1 ? 1.07 : (h.trk_dist_places >= 2 ? 1.04 : 0.97);
+  const clsFactor = h.class_change === "↓" ? 1.10 : h.class_change === "↑" ? 0.96 : 1.0;
+  let ppFactor = 1.0;
+  if (!runs.length && (h.pre_import_starts || 0) > 0) {
+    const ovWr = (h.pre_import_wins || 0) / Math.max(1, h.pre_import_starts);
+    const ovPr = (h.pre_import_places || 0) / Math.max(1, h.pre_import_starts);
+    ppFactor = 0.96 + Math.min(0.32, ovWr * 0.45 + ovPr * 0.22);
+  }
 
-  return Math.max(0.015, marketBase * formBoost * jtFactor * drawFactor * tdFactor * clsFactor);
+  return Math.max(0.015, marketBase * formBoost * jtFactor * drawFactor * tdFactor * clsFactor * ppFactor);
 }
 
 export function enrichMeetingClient(meeting, oddsTrendsByRace = null) {
@@ -186,70 +192,83 @@ export function enrichMeetingClient(meeting, oddsTrendsByRace = null) {
       : demoCount > 0
       ? `🧪 已套用 ${demoCount} 場開盤→臨場賠率走勢演練分析`
       : `賠率採用盤口校準模型（可點擊抓取馬會即時賠率）`;
-  meeting.enrichment_status = `v3.0 引擎已整合往績締速、場地騎練勝率與賠率走勢｜${oddsTag}`;
+  meeting.enrichment_status = `v4.0 校準引擎已整合往績締速、海外班底、實際負磅與大戶盤口｜${oddsTag}`;
   return meeting;
 }
 
-function scoreSingleRun(run, race) {
+function scoreSingleRun(run, race, horse = null) {
   const awt = isAwtRace(race);
   const targetTrk = awt ? "泥" : race.venue === "跑馬地" ? "谷" : "田";
 
-  // 1. Relevance weight by surface & distance match
+  // 1. Relevance weight by surface & distance match (v4.0: forgive poor turf prep when returning to proven AWT!)
   let surfMult = 1.0;
   if (run.track) {
     if (awt) {
-      surfMult = run.track === "泥" ? 1.55 : 0.55;
+      if (run.track === "泥") {
+        surfMult = 1.65;
+      } else {
+        const provenAwt = horse && ((horse.track_wins || 0) >= 1 || (horse.track_places || 0) >= 2);
+        surfMult = provenAwt && run.pos >= 7 ? 0.26 : 0.48;
+      }
     } else {
       if (run.track === targetTrk) surfMult = 1.15;
-      else if (run.track === "泥") surfMult = 0.60;
-      else surfMult = 0.86;
+      else if (run.track === "泥") {
+        // Sharp AWT form (top-3 or close beaten <=0.35s) still signals peak fitness on Turf!
+        surfMult = run.pos <= 3 || (run.time_beaten !== null && run.time_beaten <= 0.35) ? 0.88 : 0.55;
+      } else {
+        surfMult = 0.88;
+      }
     }
   }
   let distMult = 1.0;
   if (run.distance) {
     const dDiff = Math.abs(run.distance - race.distance);
-    distMult = dDiff <= 50 ? 1.25 : dDiff <= 250 ? 1.0 : dDiff <= 450 ? 0.85 : 0.70;
+    distMult = dDiff <= 50 ? 1.25 : dDiff <= 250 ? 1.02 : dDiff <= 450 ? 0.85 : 0.68;
   }
 
-  // 2. Performance score combining EXACT time_beaten + field-size normalized rank
+  // 2. Performance score combining GOING-ADJUSTED time_beaten + field-size normalized rank
   const fieldSz = Math.max(6, run.field_size || 12);
   const rankNorm = 1 - (Math.min(fieldSz, run.pos) - 1) / (fieldSz - 1); // 1.0 for 1st, 0.0 for last
-  let rankPts = -4.0 + rankNorm * 12.2; // [-4.0 .. +8.2]
+  let rankPts = -3.8 + rankNorm * 11.8; // [-3.8 .. +8.0]
 
   let tbPts = rankPts;
   if (run.time_beaten !== null && run.time_beaten !== undefined) {
-    const tb = run.time_beaten;
-    if (run.pos === 1) tbPts = 8.4;
-    else if (tb <= 0.15) tbPts = 7.4;
+    // Normalize time_beaten for wet/slow/soft ground where fields spread 1.4-1.6x wider!
+    const goingStr = String(run.going || "").toUpperCase();
+    const goingDiv = /^(WS|SL|S|H|WF)$/.test(goingStr) ? 1.45 : /^(GY|Y|SE)$/.test(goingStr) ? 1.15 : 1.0;
+    const tb = run.time_beaten / goingDiv;
+    if (run.pos === 1) {
+      tbPts = 8.4 + Math.min(1.3, Math.max(0, (run.win_margin_lengths || 0) - 0.75) * 0.35);
+    } else if (tb <= 0.15) tbPts = 7.4;
     else if (tb <= 0.35) tbPts = 6.0;
-    else if (tb <= 0.60) tbPts = 4.0;
-    else if (tb <= 0.90) tbPts = 1.8;
-    else if (tb <= 1.25) tbPts = -0.5;
-    else if (tb <= 1.75) tbPts = -2.4;
-    else tbPts = -4.2;
+    else if (tb <= 0.60) tbPts = 4.1;
+    else if (tb <= 0.90) tbPts = 1.9;
+    else if (tb <= 1.25) tbPts = -0.3;
+    else if (tb <= 1.75) tbPts = -2.2;
+    else tbPts = -4.0;
   }
 
-  // Blend 65% time-beaten (most truthful!) + 35% field-normalized rank
-  let pts = tbPts * 0.65 + rankPts * 0.35;
+  // Blend 68% time-beaten (most truthful!) + 32% field-normalized rank
+  let pts = tbPts * 0.68 + rankPts * 0.32;
 
   // 3. Class differential adjustment (running close in a HIGHER class is huge!)
   const todayCls = raceClassNum(race);
   if (typeof run.class_num === "number") {
     const clsDiff = todayCls - run.class_num; // >0 means past run was in HIGHER class!
     if (clsDiff >= 0.8 && (run.pos <= 6 || (run.time_beaten !== null && run.time_beaten <= 0.85))) {
-      pts += Math.min(3.4, clsDiff * 2.3);
+      pts += Math.min(3.2, clsDiff * 2.1);
     } else if (clsDiff <= -0.8 && run.pos <= 3) {
-      // Won/placed in a WEAKER class -> discount slightly
-      pts -= Math.min(2.0, Math.abs(clsDiff) * 1.1);
+      // Won/placed in a WEAKER class -> discount slightly unless won easily
+      const easyWin = run.pos === 1 && (run.win_margin_lengths || 0) >= 2.0;
+      if (!easyWin) pts -= Math.min(1.6, Math.abs(clsDiff) * 0.9);
     }
   }
 
   // 4. Market-backed close run (HKJC smart money confirmation)
   if (run.odds && run.odds <= 6.5 && (run.pos <= 5 || (run.time_beaten !== null && run.time_beaten <= 0.65))) {
-    pts += 1.4;
+    pts += 1.2;
   } else if (run.odds && run.odds >= 45 && run.pos <= 3) {
-    // Huge longshot fluke slightly regressed toward mean
-    pts -= 1.0;
+    pts -= 0.8;
   }
 
   return { pts, relWeight: surfMult * distMult };
@@ -260,15 +279,18 @@ function computeHorsePower(h, race, avgRating) {
   const reasons = [];
   const awt = isAwtRace(race);
   const runs = h.recent_runs || [];
+  const ovRuns = h.overseas_runs || [];
+  const isLiveMkt = h.odds_source === "HKJC即時" || h.odds_source === "走勢演練";
 
-  // 1. Handicap Efficiency (FIX: do NOT give top-weights a free rating bonus! Rating is already carried as weight)
-  const weightEdge = Math.max(-1.6, Math.min(2.2, (125 - h.weight) * 0.14));
+  // 1. TRUE Effective Carried Weight (v4.0 FIX: subtract apprentice allowance from header handicap weight!)
+  const claimLbs = Math.abs(h.jockey_allowance || 0);
+  const effWeight = Math.max(103, (h.weight || 125) - claimLbs);
+  const weightEdge = Math.max(-2.1, Math.min(2.8, (124 - effWeight) * 0.16));
   score += weightEdge;
-  if (h.jockey_allowance <= -7) {
-    score += 1.1;
-    reasons.push(`減${Math.abs(h.jockey_allowance)}磅輕磅着數`);
-  } else if (h.jockey_allowance <= -5) {
-    score += 0.65;
+  if (claimLbs >= 7) {
+    reasons.push(`減${claimLbs}磅實負${effWeight}磅着數`);
+  } else if (effWeight <= 118) {
+    reasons.push(`輕磅${effWeight}磅有利`);
   }
 
   // Rating drop from recent peak (well-handicapped improver!)
@@ -277,38 +299,55 @@ function computeHorsePower(h, race, avgRating) {
     const peakRtg = Math.max(...recentRatings);
     const drop = peakRtg - h.rating;
     if (drop >= 4) {
-      score += Math.min(2.4, drop * 0.32);
+      score += Math.min(2.4, drop * 0.30);
       reasons.push(`評分回落${drop}分有利`);
     }
   }
 
-  // Post-win handicap penalty check (last-start winner slapped with +6+ pts often regresses unless dominant)
-  if (runs.length && runs[0].pos === 1 && runs[0].rating && h.rating - runs[0].rating >= 6) {
-    const domKick = runs[0].sectional_edge !== null && runs[0].sectional_edge >= 0.45;
-    if (!domKick) {
-      score -= 1.35;
+  // Post-win handicap logic (v4.0: reward dominant winners unless slapped with >=9pt huge penalty + big step-up/rider drop)
+  if (runs.length && runs[0].pos === 1) {
+    const winMargin = runs[0].win_margin_lengths || 0;
+    const rtgJump = runs[0].rating ? h.rating - runs[0].rating : 0;
+    const domKick = (runs[0].sectional_edge !== null && runs[0].sectional_edge >= 0.45) || winMargin >= 1.75;
+    if (domKick && rtgJump <= 8) {
+      score += 1.1;
+      if (winMargin >= 1.75) reasons.push(`上仗大勝${winMargin}馬位氣勢強`);
+    } else if (rtgJump >= 9 && !domKick) {
+      score -= 1.4;
+    } else if (rtgJump >= 6 && !domKick) {
+      score -= 1.2;
     }
   }
 
+  // Filtered Class-Drop bonus (v4.0 FIX: don't blindly reward heavy top-weights beaten 6L+ in higher class!)
   if (h.class_change === "↓") {
-    score += 2.8;
-    reasons.push("降班作戰有利");
+    const ranCloseUp = runs.slice(0, 2).some((r) => r.pos <= 6 || (r.time_beaten !== null && r.time_beaten <= 0.85));
+    if (ranCloseUp) {
+      score += 2.3;
+      reasons.push("降班有力反彈");
+    } else {
+      score += 0.65;
+      reasons.push("降班作戰");
+    }
   } else if (h.class_change === "↑") {
-    score -= 1.2;
-    reasons.push("升班考驗");
+    const domLast = runs[0]?.pos === 1 && ((runs[0].win_margin_lengths || 0) >= 1.75 || (runs[0].sectional_edge || 0) >= 0.4);
+    if (!domLast) {
+      score -= 0.9;
+      reasons.push("升班考驗");
+    }
   }
 
-  // 2. Time-Beaten + Surface/Distance/Class-Weighted Recent Form
+  // 2. Time-Beaten + Surface/Distance/Class-Weighted Recent Form (plus Overseas PP Credentials!)
   let goodRecentCount = 0;
   let volatilityPenalty = 0;
   if (runs.length) {
-    const recencyW = [0.42, 0.26, 0.16, 0.10, 0.06];
+    const recencyW = [0.36, 0.25, 0.17, 0.12, 0.10];
     let weightedPts = 0;
     let wSum = 0;
     const runScores = [];
 
     runs.slice(0, 5).forEach((run, idx) => {
-      const { pts, relWeight } = scoreSingleRun(run, race);
+      const { pts, relWeight } = scoreSingleRun(run, race, h);
       const w = recencyW[idx] * relWeight;
       weightedPts += pts * w;
       wSum += w;
@@ -319,11 +358,25 @@ function computeHorsePower(h, race, avgRating) {
     });
 
     const avgForm = weightedPts / Math.max(0.01, wSum);
-    score += avgForm * 1.25;
+    score += avgForm * 1.15;
 
-    // Consistency bonus (KEY for separating true BANKERS from volatile LEGS!)
+    // Best-of-last-5 Peak Ability floor (prevents 1 bad class-up/wrong-surface blowout from burying a recent winner!)
+    if (runScores.length >= 3) {
+      const bestRecent = Math.max(...runScores);
+      if (bestRecent >= 7.5 && avgForm < 3.5) {
+        score += Math.min(1.8, (bestRecent - avgForm) * 0.22);
+      }
+    }
+
+    // 2nd/3rd-start sharp improver bonus (e.g. debut 2nd/3rd/4th with strong kick like 牽旺富星, 非凡節拍, 王者無雙!)
+    if (runs.length <= 2 && (runs[0].pos <= 4 || (runs[0].time_beaten !== null && runs[0].time_beaten <= 0.45))) {
+      score += 1.65;
+      reasons.push(`初出即近(第${runs[0].pos})進度極佳`);
+    }
+
+    // Consistency bonus
     if (runs.length >= 3 && goodRecentCount >= 3) {
-      score += 2.2;
+      score += 1.9;
       reasons.push(`近${Math.min(5, runs.length)}仗${goodRecentCount}次接近極穩健`);
     } else if (runs[0].pos <= 2 || (runs[0].time_beaten !== null && runs[0].time_beaten <= 0.25)) {
       reasons.push(`上仗僅負/跑第${runs[0].pos}狀態勇銳`);
@@ -335,14 +388,14 @@ function computeHorsePower(h, race, avgRating) {
     if (runScores.length >= 2) {
       const meanS = runScores.reduce((a, b) => a + b, 0) / runScores.length;
       const variance = runScores.reduce((a, b) => a + (b - meanS) ** 2, 0) / runScores.length;
-      volatilityPenalty = Math.min(2.4, Math.sqrt(variance) * 0.35);
+      volatilityPenalty = Math.min(2.2, Math.sqrt(variance) * 0.32);
     }
 
     // Relative Sectional Kick (Going-Adjusted: race_last_400m - horse_last_400m)
     const edges = runs.slice(0, 3).map((r) => r.sectional_edge).filter((v) => v !== null && v !== undefined);
     if (edges.length) {
       const avgEdge = edges.reduce((a, b) => a + b, 0) / edges.length;
-      const kick = Math.max(-3.0, Math.min(4.0, avgEdge * 3.8));
+      const kick = Math.max(-2.6, Math.min(4.2, avgEdge * 4.0));
       score += kick;
       if (kick >= 1.3) reasons.push("末段相對締速強橫");
     } else {
@@ -350,14 +403,14 @@ function computeHorsePower(h, race, avgRating) {
       if (l400.length) {
         const avg400 = l400.reduce((a, b) => a + b, 0) / l400.length;
         const base400 = BASE_LAST_400[race.distance] || 23.4;
-        const kick = Math.max(-3.0, Math.min(3.8, (base400 - avg400) * 2.0));
+        const kick = Math.max(-2.6, Math.min(3.6, (base400 - avg400) * 1.9));
         score += kick;
         if (kick >= 1.3) reasons.push("末段締速強橫");
       }
     }
 
-    // Past wide-draw excuse -> inside draw upgrade!
-    if (!isShaTinStraight(race) && runs[0].draw && runs[0].draw >= 10 && h.draw <= 5) {
+    // Past wide-draw excuse -> inside/middle draw upgrade!
+    if (!isShaTinStraight(race) && runs[0].draw && runs[0].draw >= 10 && h.draw <= 6) {
       if (runs[0].pos <= 6 || (runs[0].time_beaten !== null && runs[0].time_beaten <= 0.75)) {
         score += 1.4;
         reasons.push(`外檔蝕位轉內檔(${h.draw}檔)`);
@@ -367,113 +420,140 @@ function computeHorsePower(h, race, avgRating) {
     // Fitness / Freshness cycle
     const dAgo = runs[0].days_ago;
     if (dAgo !== null && dAgo !== undefined) {
-      if (dAgo >= 14 && dAgo <= 35) score += 0.65;
+      if (dAgo >= 14 && dAgo <= 35) score += 0.6;
       else if (dAgo > 90) {
-        score -= 1.1;
-        volatilityPenalty += 1.2;
+        score -= 1.0;
+        volatilityPenalty += 1.1;
+      }
+    }
+
+    // Lightly-raced PP (1-2 HK starts) still carries strong overseas class upside (e.g. 領創優勢 AUS G3 winner!)
+    if (runs.length <= 2 && (h.pre_import_starts || 0) >= 2) {
+      const ovPr = (h.pre_import_places || 0) / Math.max(1, h.pre_import_starts);
+      const ovWr = (h.pre_import_wins || 0) / Math.max(1, h.pre_import_starts);
+      if (ovWr >= 0.18 || ovPr >= 0.55) {
+        score += 1.4;
+        reasons.push("海外高班底自購馬");
       }
     }
   } else {
-    // First-starter: uncertain -> penalize banker consistency slightly (higher sigma!)
-    score -= 2.0;
-    volatilityPenalty = 2.6;
-    reasons.push("初出馬潛質未明");
+    // v4.0 FIX: Distinguish imported PPs with strong overseas form from unraced PPG maidens!
+    const preStarts = h.pre_import_starts || 0;
+    if (preStarts > 0) {
+      const ovWr = (h.pre_import_wins || 0) / preStarts;
+      const ovPr = (h.pre_import_places || 0) / preStarts;
+      let ppBonus = -0.2 + Math.min(2.6, ovWr * 3.2 + ovPr * 1.6);
+      const hasStrongWin = ovRuns.slice(0, 3).some((r) => r.pos === 1 && (r.is_strong_class || (r.margin_lengths || 0) >= 1.5));
+      if (hasStrongWin) {
+        ppBonus += 1.1;
+        reasons.push("海外強組頭馬初出");
+      } else {
+        reasons.push(`海外${preStarts}戰${h.pre_import_wins || 0}勝自購馬`);
+      }
+      score += ppBonus;
+      volatilityPenalty = 1.6;
+    } else {
+      // Unraced PPG maiden: modest uncertainty; live market prior will carry trial intelligence!
+      score += isLiveMkt ? -0.35 : -0.9;
+      volatilityPenalty = 2.0;
+      reasons.push("初出新馬留意臨場飛數");
+    }
   }
 
-  // 3. Track / Distance / Surface Proof (CRITICAL on AWT & specialized distances!)
+  // 3. Track / Distance / Surface Proof (v4.0: slightly moderated so exposed veterans don't drown out improvers)
   if (h.trk_dist_wins >= 2) {
-    score += awt ? 5.2 : 4.2;
+    score += awt ? 3.8 : 2.9;
     reasons.push(`同場同程${h.trk_dist_wins}捷專家`);
   } else if (h.trk_dist_wins === 1) {
-    score += awt ? 3.2 : 2.5;
+    score += awt ? 2.5 : 1.9;
     reasons.push("曾勝同場同程");
   } else if (h.trk_dist_places >= 2) {
-    score += awt ? 2.4 : 1.8;
+    score += awt ? 1.8 : 1.4;
     reasons.push("同程上名穩健");
   } else if (h.track_wins >= 1) {
-    score += awt ? 2.2 : 1.1;
+    score += awt ? 1.9 : 0.9;
     const surfLabel = awt ? "泥地跑道" : race.venue === "沙田" ? "沙田草地" : "谷草場地";
     reasons.push(`適應${surfLabel}`);
-  } else if (awt && h.track_starts === 0) {
-    // Unproven on All Weather Track (dirt)!
-    score -= 1.6;
-    volatilityPenalty += 1.4;
+  } else if (awt && h.track_starts === 0 && runs.length >= 4) {
+    score -= 1.0;
+    volatilityPenalty += 1.0;
   }
 
   if ((h.dist_wins || 0) >= 1 && h.trk_dist_wins === 0) {
-    score += 0.9;
+    score += 0.8;
   }
   if ((h.same_class_wins || 0) >= 1) {
-    score += 0.85;
+    score += 0.65;
   }
 
-  // 4. Jockey-Horse & Jockey-Trainer Synergy + First-Time Gear
+  // 4. Jockey-Horse & Jockey-Trainer Synergy + First-Time / Re-Applied Gear (B1 / B2!)
   if ((h.same_jockey_wins || 0) >= 1) {
-    score += 1.45;
+    score += 1.25;
     reasons.push(`${h.jockey}騎過贏馬合拍`);
   } else if ((h.same_jockey_places || 0) >= 2) {
-    score += 0.75;
+    score += 0.65;
   }
 
   if ((h.jt_combo_starts || 0) >= 8) {
     const comboWr = (h.jt_combo_wins || 0) / h.jt_combo_starts;
     const comboPr = (h.jt_combo_places || 0) / h.jt_combo_starts;
-    if (comboWr >= 0.16) {
-      score += 1.35;
+    if (comboWr >= 0.18) {
+      score += 1.8;
       reasons.push("騎練黃金組合");
-    } else if (comboPr >= 0.35) {
-      score += 0.75;
+    } else if (comboWr >= 0.14 || comboPr >= 0.36) {
+      score += 1.0;
+      reasons.push("騎練合拍");
     }
   }
 
   const gStr = String(h.gear || "");
-  if (/\bB1\b/.test(gStr)) {
-    score += 1.25;
-    reasons.push("初戴眼罩(B1)留意");
+  if (/\bB[12]\b/.test(gStr)) {
+    score += 1.3;
+    reasons.push(gStr.includes("B2") ? "重戴眼罩(B2)留意" : "初戴眼罩(B1)留意");
   } else if (/\b(?:TT1|CP1|P1|XB1|V1)\b/.test(gStr)) {
-    score += 0.75;
+    score += 0.7;
   }
 
-  // 5. Accurate Track-Specific Draw Bias (Bayesian-shrunk C1 + Sha Tin 1000m Straight fix!)
+  // 5. Accurate Track-Specific Draw Bias (v4.0 FIX: never let tiny-sample C1 <18 starts override ST 1000m Straight!)
   const ds = (race.draw_stats || []).find((d) => d.draw === h.draw);
   const fieldLen = Math.max(8, (race.horses || []).length);
   const expectedWr = 100 / fieldLen;
   const expectedPr = 300 / fieldLen;
+  const minSampleForC1 = isShaTinStraight(race) ? 18 : 10;
 
-  if (ds && ds.starts >= 5) {
-    // Shrink small-sample C1 draw rates smoothly toward field average
-    const shrink = ds.starts / (ds.starts + 18);
+  if (ds && ds.starts >= minSampleForC1) {
+    const shrink = ds.starts / (ds.starts + 22);
     const adjWr = ds.win_rate * shrink + expectedWr * (1 - shrink);
     const adjPr = ds.place_rate * shrink + expectedPr * (1 - shrink);
-    const edge = Math.max(-3.0, Math.min(2.8, (adjWr - expectedWr) * 0.16 + (adjPr - expectedPr) * 0.08));
+    const edge = Math.max(-2.6, Math.min(2.5, (adjWr - expectedWr) * 0.14 + (adjPr - expectedPr) * 0.07));
     score += edge;
-    if (edge >= 1.1) reasons.push(`${h.draw}檔數據有利`);
-    else if (edge <= -1.4) reasons.push(`排${h.draw}檔檔位吃虧`);
+    if (edge >= 1.0) reasons.push(`${h.draw}檔數據有利`);
+    else if (edge <= -1.3) reasons.push(`排${h.draw}檔檔位吃虧`);
   } else if (isShaTinStraight(race)) {
-    // Sha Tin 1000m straight: outside stands-side rail (9-14) is a major edge!
+    // Sha Tin 1000m straight: outside stands-side rail (10-14) is a proven major edge!
     if (h.draw >= 11) {
-      score += 1.8;
+      score += 2.0;
       reasons.push(`直路賽外檔(${h.draw}檔)佔優`);
     } else if (h.draw >= 8) {
-      score += 0.8;
+      score += 0.9;
     } else if (h.draw <= 4) {
-      score -= 1.3;
+      score -= 1.2;
       reasons.push(`直路賽內檔(${h.draw}檔)吃虧`);
     }
   } else {
-    if (h.draw <= 4) score += 1.1;
-    else if (h.draw >= 11) score -= 1.5;
+    if (h.draw <= 4) score += 0.9;
+    else if (h.draw >= 11) score -= 1.2;
   }
 
-  // 6. Venue/Surface-Specific Jockey & Trainer Power + 30-Day Hot Streak
-  const jScore = Math.max(-2.5, Math.min(5.5, (h.jockey_win_rate - 0.07) * 28 + (h.jockey_place_rate - 0.22) * 9));
-  const tScore = Math.max(-2.0, Math.min(3.5, (h.trainer_win_rate - 0.08) * 20 + (h.trainer_place_rate - 0.23) * 6));
+  // 6. De-Biased Venue/Surface Jockey & Trainer Power + 30-Day Hot Streak (v4.0: stops over-punishing mid-tier riders!)
+  const jScore = Math.max(-1.5, Math.min(2.8, (h.jockey_win_rate - 0.075) * 14 + (h.jockey_place_rate - 0.22) * 7.5));
+  const tScore = Math.max(-1.2, Math.min(2.2, (h.trainer_win_rate - 0.08) * 12 + (h.trainer_place_rate - 0.23) * 5.5));
   let hotForm = 0;
   if (typeof h.jockey_recent30_rate === "number") {
-    hotForm += Math.max(-0.9, Math.min(1.5, (h.jockey_recent30_rate - h.jockey_win_rate) * 9));
+    hotForm += Math.max(-0.6, Math.min(1.1, (h.jockey_recent30_rate - h.jockey_win_rate) * 6.5));
   }
   if (typeof h.trainer_recent30_rate === "number") {
-    hotForm += Math.max(-0.6, Math.min(1.1, (h.trainer_recent30_rate - h.trainer_win_rate) * 7));
+    hotForm += Math.max(-0.5, Math.min(0.9, (h.trainer_recent30_rate - h.trainer_win_rate) * 5.5));
   }
   score += jScore + tScore + hotForm;
   if (h.jockey_win_rate >= 0.13) reasons.push(`${h.jockey}此場地手風順`);
@@ -482,44 +562,61 @@ function computeHorsePower(h, race, avgRating) {
   const pace = race.pace_forecast || "中等";
   if (pace === "快" || pace === "中等偏快") {
     if (h.running_style === "後上") {
-      score += 1.5;
+      score += 1.3;
       reasons.push("快步速利後上");
-    } else if (h.running_style === "居中") score += 0.8;
-    else if (h.running_style === "領放") score -= 1.1;
+    } else if (h.running_style === "居中") score += 0.6;
+    else if (h.running_style === "領放") score -= 0.9;
   } else if (pace === "慢" || pace === "中等偏慢") {
     if (h.running_style === "領放" || h.running_style === "前置") {
-      score += 1.6;
+      score += 1.4;
       reasons.push("慢步速佔先機");
-    } else if (h.running_style === "後上") score -= 1.2;
+    } else if (h.running_style === "後上") score -= 1.0;
   }
 
   // 8. Conghua & Veterinary Health Flags
-  if (h.conghua_trained) score += 0.7;
+  if (h.conghua_trained) score += 0.65;
   if (h.vet_flag) {
     if (h.vet_flag.includes("流鼻血") || h.vet_flag.includes("大量血液") || h.vet_flag.includes("喘鳴")) {
-      score -= 2.8;
-      volatilityPenalty += 1.6;
+      score -= 2.4;
+      volatilityPenalty += 1.4;
       reasons.push("曾有氣管/健康紀錄");
     } else if (h.vet_flag.includes("不良於行") || h.vet_flag.includes("受傷") || h.vet_flag.includes("心律")) {
-      score -= 1.8;
-      volatilityPenalty += 1.0;
-    } else if (h.vet_flag.includes("表現難以接受") || h.vet_flag.includes("並無出賽")) {
       score -= 1.5;
-      volatilityPenalty += 1.4;
+      volatilityPenalty += 0.9;
+    } else if (h.vet_flag.includes("表現難以接受") || h.vet_flag.includes("並無出賽")) {
+      score -= 1.3;
+      volatilityPenalty += 1.2;
     }
   }
 
-  // 9. Live HKJC Market Wisdom Blend & Opening-to-Post-Time Smart-Money Odds Trend (v3.0!)
+  // 9. Calibrated Bayesian Live HKJC Market Wisdom Blend & Smart-Money Trend (v4.0!)
+  // HKJC pari-mutuel market encodes barrier trials, trackwork & paddock intelligence invisible in PDFs!
   let oddsSigmaDelta = 0;
-  if (h.odds_source === "HKJC即時" || h.odds_source === "走勢演練") {
+  if (isLiveMkt) {
     const invSum = (race.horses || []).reduce(
       (acc, x) => acc + (x.market_odds > 1 ? 1 / x.market_odds : 0.05),
       0
     );
     const nHorses = Math.max(4, (race.horses || []).length);
     const pMkt = (1 / Math.max(1.2, h.market_odds)) / Math.max(0.01, invSum);
-    const mktWisdom = Math.max(-2.6, Math.min(3.2, Math.log(Math.max(0.05, pMkt * nHorses)) * 2.0));
+    // Lightly-raced / first-starters rely more heavily on live market trial intelligence!
+    const isLightlyRaced = runs.length <= 2;
+    const mktMult = isLightlyRaced ? 5.2 : 3.6;
+    const mktLo = isLightlyRaced ? -6.5 : -5.5;
+    const mktHi = isLightlyRaced ? 8.5 : 6.5;
+    const mktWisdom = Math.max(mktLo, Math.min(mktHi, Math.log(Math.max(0.04, pMkt * nHorses)) * mktMult));
     score += mktWisdom;
+
+    // Live Place-pool confirmation (tight place odds vs win odds signals sharp place syndicates)
+    if (h.place_odds && h.place_odds > 1.0 && h.market_odds >= 4.0) {
+      const expPla = 1 + (h.market_odds - 1) * 0.24;
+      const plaRatio = expPla / h.place_odds;
+      if (plaRatio >= 1.15) {
+        score += Math.min(1.8, (plaRatio - 1.05) * 4.5);
+      } else if (plaRatio <= 0.82) {
+        score -= 0.8;
+      }
+    }
 
     if (typeof h.odds_power_delta === "number" && h.odds_power_delta !== 0) {
       score += h.odds_power_delta;
@@ -536,9 +633,11 @@ function computeHorsePower(h, race, avgRating) {
     }
   }
 
-  // Horse-specific consistency sigma (consistent backed bankers ~7.6, erratic/drifting horses ~13.0)
-  const baseSigma = 9.4 - Math.min(1.4, goodRecentCount * 0.35) + volatilityPenalty + oddsSigmaDelta;
-  const horseSigma = Math.max(7.4, Math.min(13.2, Math.round(baseSigma * 100) / 100));
+  // Class-aware consistency sigma (v4.0: realistic variance in C4/C5 14-runner handicaps!)
+  const clsNum = raceClassNum(race);
+  const classSigmaAdj = clsNum >= 5 ? 1.2 : clsNum === 4 ? 0.55 : clsNum <= 2 ? -0.6 : 0;
+  const baseSigma = 9.6 + classSigmaAdj - Math.min(1.4, goodRecentCount * 0.32) + volatilityPenalty + oddsSigmaDelta;
+  const horseSigma = Math.max(7.6, Math.min(13.8, Math.round(baseSigma * 100) / 100));
 
   const comment = reasons.length
     ? reasons.slice(0, 3).join("；")

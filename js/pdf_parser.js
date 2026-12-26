@@ -191,7 +191,7 @@ function parseStandingsTable(lines) {
   const stats = {};
   for (const line of lines) {
     const m = line.match(
-      /^([\u4e00-\u9fff]{2,5})\s+(\d+)\s+\d+\*?\s+\d+\*?\s+\d+\s+(\d+)\s+([\d.]+)%\s+([\d.]+)%\s+[\d,]+\s+(.*)$/
+      /^([\u4e00-\u9fff]{2,5})\s+(\d+)\*?\s+\d+\*?\s+\d+\*?\s+\d+\*?\s+(\d+)\s+([\d.]+)%\s+([\d.]+)%\s+[\d,]+\s+(.*)$/
     );
     if (!m) continue;
     const name = m[1];
@@ -308,18 +308,63 @@ function parseDaysAgo(runDateStr, meetingDateStr) {
   return diff >= 0 && diff < 800 ? diff : null;
 }
 
+function parseLengthsToken(tok) {
+  const s = String(tok || "").trim();
+  if (!s) return null;
+  if (/^Ns$/i.test(s)) return 0.05;
+  if (/^Sh$/i.test(s)) return 0.1;
+  if (/^Hd$/i.test(s)) return 0.2;
+  if (/^Nk$/i.test(s)) return 0.3;
+  const fracMap = { "¼": 0.25, "½": 0.5, "¾": 0.75 };
+  if (fracMap[s]) return fracMap[s];
+  const m = s.match(/^(\d+)([¼½¾])?$/);
+  if (m) return Number(m[1]) + (m[2] ? fracMap[m[2]] || 0 : 0);
+  const num = Number(s);
+  return Number.isFinite(num) && num >= 0 && num <= 40 ? num : null;
+}
+
+function parseOverseasRuns(lines) {
+  const ov = [];
+  const ovRe = /^(\d{1,2})\/(\d{1,2})\s+(\d{1,2}\/\d{1,2}\/\d{2})\s+(.+?)\s+(AUS|NZ|GB|IRE|FR|SAF|USA|BRZ|ARG|JPN|GER|ITY)\s+(?:RH|LH|St)\s+(\d{3,4})\s+([A-Za-z]+)\s+(\d{2,3})\b/;
+  for (const line of lines) {
+    const m = line.match(ovRe);
+    if (!m) continue;
+    const pos = Number(m[1]);
+    const fieldSz = Number(m[2]);
+    const clsStr = m[4].trim();
+    const isStrongClass = /\b(?:G[123]|L|SW&P|BM\s*7\d|BM\s*8\d|Cl\.[123])\b/i.test(clsStr);
+    const marginM = line.match(/\b\d{1,2}\s+(\d+(?:\.\d+)?|Hd|Nk|Sh|Ns)\s+(?:-|[A-Z\/]+)\s*$/);
+    const marginVal = marginM ? parseLengthsToken(marginM[1]) : null;
+    ov.push({
+      pos,
+      field_size: fieldSz,
+      date: m[3],
+      race_class: clsStr,
+      country: m[5],
+      distance: Number(m[6]),
+      going: m[7],
+      is_strong_class: isStrongClass,
+      margin_lengths: marginVal,
+    });
+  }
+  ov.reverse(); // most recent first
+  return ov;
+}
+
 function parsePastRuns(lines, meetingDateStr) {
   const runs = [];
+  // v4.0 FIX: Allow flags (F, L, LF, ↑, ↓, @, DH) attached directly to date (e.g. "29/11/26F", "1/11/26L↑", "4/10/26@")
+  // AND allow multi-word class/rating bands (e.g. "G3 G3 Hcp", "G1 G1", "4R 60-40", "GRIFFIN Griffin")!
   const lineRe =
-    /^(\d{1,2})\/(\d{1,2})\s+(?:\*?\s*\d+)\s+(\d{1,2}\/\d{1,2}\/\d{2})\s+(?:(?:LF|F|L|↑|↓|W\(v\))\s+)*([^\s]+)\s+[^\s]+\s+(谷|田|泥|化)\s+[^\s]+\s+(\d{4})\s+([A-Z]+)\s+#?(\d{2,3})(?:\s*\((\d{1,3})\))?/;
+    /^(\d{1,2})\/(\d{1,2})\s+(?:\*?\s*\d+[A-Z]?)\s+(\d{1,2}\/\d{1,2}\/\d{2})(?:\s*(?:LF|DH|W\(v\)|[FL↑↓@]))*\s+([^\s]+)\s+(.+?)\s+(谷|田|泥|化)\s+[^\s]+\s+(\d{4})\s+([A-Z]+)\s+#?(\d{2,3})(?:\s*\((\d{1,3})\))?/;
   for (const line of lines) {
     const m = line.match(lineRe);
     if (!m) continue;
 
-    // Extract past draw barrier right after jockey char (e.g. "紹 14 -" or "-2 鍾 5")
+    // Extract past draw barrier right after jockey char (v4.0 FIX: allow no space between -7 and jockey char, e.g. "-7幸 6")
     let pastDraw = null;
     const afterWeight = line.slice(m[0].length).trim();
-    const drawM = afterWeight.match(/^(?:-\d{1,2}\s+)?[\u4e00-\u9fff]\s+(\d{1,2})\s+/);
+    const drawM = afterWeight.match(/^(?:-\d{1,2}\s*)?[\u4e00-\u9fff]\s+(\d{1,2})\s+/);
     if (drawM) pastDraw = Number(drawM[1]);
 
     // Extract exact winner finish time & horse finish time
@@ -363,20 +408,24 @@ function parsePastRuns(lines, meetingDateStr) {
 
     const rpos = [];
     let oddsVal = null;
+    let winMarginLengths = null;
     if (timeMatches.length) {
       const lastM = timeMatches[timeMatches.length - 1];
       const after = line.slice(lastM.index + lastM[0].length).trim();
       const oddsM = after.match(/\b(\d{1,3}(?:\.\d)?)\s*f?\s+(?:[A-Z0-9/\-]+\s+)?([89]\d{2}|1[0-3]\d{2})\b/);
       if (oddsM) oddsVal = Number(oddsM[1]);
-      const beforeOdds = oddsM ? after.slice(0, oddsM.index) : after;
-      const toks = beforeOdds.split(/\s+/);
+      const beforeOdds = (oddsM ? after.slice(0, oddsM.index) : after).trim();
+      const toks = beforeOdds.split(/\s+/).filter(Boolean);
+      if (pos === 1 && toks.length >= 2) {
+        winMarginLengths = parseLengthsToken(toks[toks.length - 1]);
+      }
       for (let t = 0; t < toks.length; t++) {
         const tok = toks[t];
         if (/^\d{1,2}$/.test(tok)) {
           const v = Number(tok);
           if (v >= 1 && v <= 14) {
             rpos.push(v);
-            if (t + 1 < toks.length && /^\d{1,2}$/.test(toks[t + 1])) {
+            if (t + 1 < toks.length && /^(?:\d{1,2}[¼½¾]?|[¼½¾]|Ns|Sh|Hd|Nk)$/i.test(toks[t + 1])) {
               t++;
             }
           }
@@ -391,16 +440,17 @@ function parsePastRuns(lines, meetingDateStr) {
       days_ago: parseDaysAgo(m[3], meetingDateStr),
       race_class: m[4],
       class_num: parseClassToNum(m[4]),
-      track: m[5],
-      distance: Number(m[6]),
-      going: m[7],
-      weight: Number(m[8]),
-      rating: m[9] ? Number(m[9]) : 52,
+      track: m[6],
+      distance: Number(m[7]),
+      going: m[8],
+      weight: Number(m[9]),
+      rating: m[10] ? Number(m[10]) : 52,
       draw: pastDraw,
       last_400m: horseLast400,
       race_last_400m: raceLast400,
       sectional_edge: sectionalEdge,
       time_beaten: timeBeaten,
+      win_margin_lengths: winMarginLengths,
       finish_time: finishTimeStr,
       running_positions: rpos.slice(0, 4),
       odds: oddsVal,
@@ -699,6 +749,7 @@ export async function parseHkjcPdfFile(file, sampleMeetingTemplate, onProgress =
       }
 
       // Rich right-hand box records
+      const preImp = parseRecordTuple("進口前", cardText);
       const career = parseRecordTuple("本會賽績", cardText);
       const trkLabel =
         raceObj.surface === "全天候跑道" ? "泥" : venue === "跑馬地" ? "谷" : "田";
@@ -710,8 +761,9 @@ export async function parseHkjcPdfFile(file, sampleMeetingTemplate, onProgress =
       const jtCombo = parseRecordTuple("同騎練", cardText);
       const seasonRec = parseRecordTuple("\\d{2}\\/\\d{2}", cardText);
 
-      // Parse past runs with exact time_beaten & sectional_edge
+      // Parse past runs with exact time_beaten, win_margin & sectional_edge + overseas PP runs
       const runs = parsePastRuns(cardLines.slice(1), dateStr);
+      const overseasRuns = parseOverseasRuns(cardLines.slice(1));
       const [style, earlyPos] = inferStyle(runs, draw);
       const clsChg = flagStr.includes("↑") ? "↑" : flagStr.includes("↓") ? "↓" : "";
       const [pCol, sCol, pat] = SILK_PALETTE[(horseNum - 1) % SILK_PALETTE.length];
@@ -747,6 +799,13 @@ export async function parseHkjcPdfFile(file, sampleMeetingTemplate, onProgress =
       const jSp = pickSpecStat(jockeyStats[jockey], 0.065, 0.21);
       const tSp = pickSpecStat(trainerStats[trainer], 0.08, 0.23);
 
+      // Inline health/vet flags printed inside the horse card (e.g. "心律不正: ...", "流鼻血: ...", "確診喘鳴症: ...")
+      let inlineVet = vetMap[name_zh] || null;
+      if (!inlineVet) {
+        const inlineVetM = cardText.match(/(流鼻血|心律不正|確診喘鳴症)\s*[:：]\s*[^\n]+/);
+        if (inlineVetM) inlineVet = inlineVetM[0].trim().slice(0, 28);
+      }
+
       raceObj.horses.push({
         number: horseNum,
         name_zh,
@@ -765,6 +824,10 @@ export async function parseHkjcPdfFile(file, sampleMeetingTemplate, onProgress =
         career_starts: career[0],
         career_wins: career[1],
         career_places: career[2],
+        pre_import_starts: preImp[0],
+        pre_import_wins: preImp[1],
+        pre_import_places: preImp[2],
+        overseas_runs: overseasRuns,
         track_starts: trk[0],
         track_wins: trk[1],
         track_places: trk[2],
@@ -796,7 +859,7 @@ export async function parseHkjcPdfFile(file, sampleMeetingTemplate, onProgress =
         running_style: style,
         predicted_early_pos: earlyPos,
         conghua_trained: conghuaNames.has(name_zh),
-        vet_flag: vetMap[name_zh] || null,
+        vet_flag: inlineVet,
         class_change: clsChg,
         market_odds: 10.0,
         odds_source: "模型估算",
