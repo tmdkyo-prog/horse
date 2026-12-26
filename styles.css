@@ -1087,3 +1087,59 @@ body {
   display: flex;
   gap: 6px;
 }
+
+/* Adaptive Live Monitoring Ticker & Expert Diff Bulletin */
+.exp-live-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #a7f3d0;
+  background: rgba(6, 78, 59, 0.34);
+  border: 1px solid rgba(52, 211, 153, 0.28);
+  border-radius: 9px;
+  padding: 5px 9px;
+  margin-bottom: 8px;
+}
+.exp-live-status.is-fast {
+  color: #fef08a;
+  background: rgba(120, 53, 15, 0.35);
+  border-color: rgba(250, 204, 21, 0.45);
+}
+.exp-live-status.is-turbo {
+  color: #fecaca;
+  background: rgba(127, 29, 29, 0.42);
+  border-color: rgba(248, 113, 113, 0.62);
+}
+.exp-diff-banner {
+  border-radius: 10px;
+  padding: 8px 10px;
+  margin-bottom: 9px;
+  font-size: 0.76rem;
+  line-height: 1.48;
+  border: 1px solid rgba(52, 211, 153, 0.35);
+  background: rgba(6, 78, 59, 0.25);
+  color: #d1fae5;
+}
+.exp-diff-banner.has-change {
+  border-color: rgba(250, 204, 21, 0.68);
+  background: linear-gradient(135deg, rgba(120, 53, 15, 0.46), rgba(15, 35, 26, 0.92));
+  color: #fef9c3;
+  animation: diffFlash 0.6s ease-out;
+}
+@keyframes diffFlash {
+  0% { transform: scale(0.98); box-shadow: 0 0 0 3px rgba(250, 204, 21, 0.45); }
+  100% { transform: scale(1); box-shadow: none; }
+}
+.exp-diff-head {
+  font-weight: 900;
+  margin-bottom: 3px;
+}
+.exp-diff-list {
+  margin: 0;
+  padding-left: 16px;
+}
+.exp-diff-list li { margin: 2px 0; }

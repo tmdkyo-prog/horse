@@ -31,6 +31,8 @@ import {
   speakExpertVoice,
   stopExpertVoice,
   sendBrowserNotification,
+  getAdaptiveOddsIntervalInfo,
+  buildLiveUpdateDiff,
 } from "./betting_expert.js";
 import {
   loadLedgerEntries,
@@ -84,6 +86,7 @@ const state = {
   presetUnitStake: 10,
   extSyncConnected: false,
   lastSyncAt: 0,
+  liveDiffByRace: {},
   isSpeaking: false,
   lastVoiceText: "",
   scheduleTimerId: null,
@@ -147,6 +150,8 @@ const els = {
   expertClockLine: $("expertClockLine"),
   expertVoiceBtn: $("expertVoiceBtn"),
   expertFetchOddsBtn: $("expertFetchOddsBtn"),
+  expertLiveStatus: $("expertLiveStatus"),
+  expertDiffBanner: $("expertDiffBanner"),
   expertHeadline: $("expertHeadline"),
   expertSpeechBody: $("expertSpeechBody"),
   expertAskChips: $("expertAskChips"),
@@ -601,7 +606,9 @@ function renderOddsPanel(sim) {
   if (!sim || !state.meeting) return;
   const race = state.meeting.races.find((r) => r.race_no === sim.race_no);
   const trend = state.oddsTrendsByRace[sim.race_no] || { hasData: false, snapCount: 0, alerts: [] };
-  const autoTxt = state.oddsAutoIntervalMin > 0 ? `｜定時每 ${state.oddsAutoIntervalMin} 分鐘` : "｜定時關";
+  const sched = state.lastSchedule || computeRaceSchedule(state.meeting, { demoOverride: state.demoCountdown });
+  const adaptInfo = getAdaptiveOddsIntervalInfo(sched, state.oddsAutoIntervalMin, sim.race_no);
+  const autoTxt = adaptInfo.enabled ? `｜${adaptInfo.shortLabel || `每${state.oddsAutoIntervalMin}分`}自動更新` : "｜定時關";
 
   if (els.clearOddsBtn) els.clearOddsBtn.classList.toggle("hidden", !trend.hasData);
 
@@ -744,9 +751,47 @@ function renderExpertChat(raceNo) {
   }
 }
 
+function updateExpertLiveStatusUI(sim, sched) {
+  if (!els.expertLiveStatus || !sim || !state.meeting) return;
+  const info = getAdaptiveOddsIntervalInfo(sched, state.oddsAutoIntervalMin, sim.race_no);
+  els.expertLiveStatus.classList.toggle("is-fast", info.mode === "fast");
+  els.expertLiveStatus.classList.toggle("is-turbo", info.mode === "turbo");
+
+  const trend = state.oddsTrendsByRace[sim.race_no];
+  const lastStr = trend?.hasData ? `上次抓飛 ${trend.latestTime}` : "尚未抓即時飛";
+  if (!info.enabled) {
+    els.expertLiveStatus.innerHTML = `<span>⏸️ 自動睇飛已關（可隨時按「🔄 幫我睇飛數」更新）</span><span class="mono">${lastStr}</span>`;
+    return;
+  }
+  const nextSec =
+    state.lastOddsFetchTs > 0
+      ? Math.max(0, Math.ceil(info.intervalSec - (Date.now() - state.lastOddsFetchTs) / 1000))
+      : info.intervalSec;
+  const nextTxt = state.isFetchingOdds
+    ? "⏳ 抓取更新中..."
+    : nextSec <= 0
+    ? "即將自動更新..."
+    : `下次約 ${nextSec >= 60 ? `${Math.floor(nextSec / 60)}分${String(nextSec % 60).padStart(2, "0")}秒` : `${nextSec}秒`}`;
+  els.expertLiveStatus.innerHTML = `<span>${info.label}</span><span class="mono">${lastStr} · ${nextTxt}</span>`;
+}
+
+function renderExpertDiffBanner(raceNo) {
+  if (!els.expertDiffBanner) return;
+  const diff = state.liveDiffByRace[raceNo];
+  if (!diff) {
+    els.expertDiffBanner.classList.add("hidden");
+    return;
+  }
+  els.expertDiffBanner.classList.remove("hidden");
+  els.expertDiffBanner.classList.toggle("has-change", Boolean(diff.hasMajorChange));
+  const bulletsHtml = (diff.bullets || []).map((b) => `<li>${b}</li>`).join("");
+  els.expertDiffBanner.innerHTML = `<div class="exp-diff-head">${diff.headline}</div>${bulletsHtml ? `<ul class="exp-diff-list">${bulletsHtml}</ul>` : ""}`;
+}
+
 function updateExpertClockUI(sim) {
   if (!sim || !state.meeting || !els.expertClockLine) return;
   const sched = state.lastSchedule || computeRaceSchedule(state.meeting, { demoOverride: state.demoCountdown });
+  updateExpertLiveStatusUI(sim, sched);
   const item = sched.byRace[sim.race_no];
   if (!item) return;
 
@@ -895,6 +940,7 @@ function renderBetting(sim) {
   if (els.expertSpeechBody) {
     els.expertSpeechBody.innerHTML = briefing.paragraphs.map((p) => `<p>${p}</p>`).join("");
   }
+  renderExpertDiffBanner(sim.race_no);
   renderExpertChat(sim.race_no);
   renderPresetPlaystyles(sim);
 
@@ -1964,6 +2010,9 @@ async function handleFetchLiveOdds({ silent = false } = {}) {
   if (!state.meeting || state.isFetchingOdds) return;
   state.isFetchingOdds = true;
   state.lastOddsFetchTs = Date.now();
+  const prevSims = { ...state.simulations };
+  const curSimBefore = state.simulations[state.activeRaceNo];
+  if (curSimBefore && state.lastSchedule) updateExpertLiveStatusUI(curSimBefore, state.lastSchedule);
   if (!silent) setLoading(true, "正在連線馬會伺服器抓取即時獨贏及位置賠率...");
   try {
     const res = await fetchHkjcMeetingOdds(state.meeting, (msg) => {
@@ -1985,6 +2034,13 @@ async function handleFetchLiveOdds({ silent = false } = {}) {
         isSavedUpload: state.isSavedUpload,
         keepOverrides: true,
       });
+      // Compute live change diffs ("神哥臨場更新快報") for every race
+      const tLabel = res.snapshot.timeLabel || new Date().toLocaleTimeString("zh-HK", { hour12: false, hour: "2-digit", minute: "2-digit" });
+      for (const r of state.meeting.races || []) {
+        const diff = buildLiveUpdateDiff(prevSims[r.race_no], state.simulations[r.race_no], { timeLabel: tLabel });
+        if (diff) state.liveDiffByRace[r.race_no] = diff;
+      }
+      renderExpertDiffBanner(state.activeRaceNo);
     } else {
       hist.lastCheckMsg = res.message;
       saveOddsHistory(state.meeting.meeting_id, hist);
@@ -1999,7 +2055,29 @@ async function handleFetchLiveOdds({ silent = false } = {}) {
     if (sim) renderOddsPanel(sim);
   } finally {
     state.isFetchingOdds = false;
+    const curSimAfter = state.simulations[state.activeRaceNo];
+    if (curSimAfter && state.lastSchedule) updateExpertLiveStatusUI(curSimAfter, state.lastSchedule);
     if (!silent) setLoading(false);
+  }
+}
+
+function tickAdaptiveOddsAutoFetch() {
+  if (!state.meeting || state.isFetchingOdds || document.visibilityState !== "visible") return;
+  const sched = computeRaceSchedule(state.meeting, { demoOverride: state.demoCountdown });
+  state.lastSchedule = sched;
+  const info = getAdaptiveOddsIntervalInfo(sched, state.oddsAutoIntervalMin, state.activeRaceNo);
+  const sim = state.simulations[state.activeRaceNo];
+  if (sim) updateExpertLiveStatusUI(sim, sched);
+  if (!info.enabled) return;
+
+  // On non-race-day (unless demo countdown is active), still respect normal user timer gently
+  const elapsedSec = (Date.now() - state.lastOddsFetchTs) / 1000;
+  if (state.lastOddsFetchTs === 0) {
+    state.lastOddsFetchTs = Date.now();
+    return;
+  }
+  if (elapsedSec >= info.intervalSec) {
+    handleFetchLiveOdds({ silent: true });
   }
 }
 
@@ -2009,19 +2087,19 @@ function scheduleOddsAutoRecorder() {
     state.oddsTimerId = null;
   }
   if (state.oddsAutoIntervalMin > 0) {
-    state.oddsTimerId = setInterval(() => {
-      if (document.visibilityState === "visible") {
-        handleFetchLiveOdds({ silent: true });
-      }
-    }, state.oddsAutoIntervalMin * 60 * 1000);
+    if (!state.lastOddsFetchTs) state.lastOddsFetchTs = Date.now();
+    // 15s lightweight heartbeat dynamically adapts to 2-min (<=15m) & 1-min (<=5m) pre-race cadence!
+    state.oddsTimerId = setInterval(tickAdaptiveOddsAutoFetch, 15000);
   }
 }
 
-// Auto catch-up when user unlocks phone & returns to tab after >= interval
+// Auto catch-up when user unlocks phone & returns to tab after >= adaptive interval
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && state.oddsAutoIntervalMin > 0 && state.meeting) {
-    const elapsedMin = (Date.now() - state.lastOddsFetchTs) / 60000;
-    if (elapsedMin >= state.oddsAutoIntervalMin) {
+    const sched = computeRaceSchedule(state.meeting, { demoOverride: state.demoCountdown });
+    const info = getAdaptiveOddsIntervalInfo(sched, state.oddsAutoIntervalMin, state.activeRaceNo);
+    const elapsedSec = (Date.now() - state.lastOddsFetchTs) / 1000;
+    if (info.enabled && elapsedSec >= info.intervalSec) {
       handleFetchLiveOdds({ silent: true });
     }
   }
@@ -2045,6 +2123,7 @@ if (els.oddsAutoSel) {
 if (els.demoOddsBtn) {
   els.demoOddsBtn.addEventListener("click", () => {
     if (!state.meeting) return;
+    const prevSims = { ...state.simulations };
     const demoHist = generateDemoOddsTimeline(state.meeting);
     saveOddsHistory(state.meeting.meeting_id, demoHist);
     runAllSimulations(state.meeting, {
@@ -2052,17 +2131,25 @@ if (els.demoOddsBtn) {
       isSavedUpload: state.isSavedUpload,
       keepOverrides: true,
     });
+    const tLabel = new Date().toLocaleTimeString("zh-HK", { hour12: false, hour: "2-digit", minute: "2-digit" });
+    for (const r of state.meeting.races || []) {
+      const diff = buildLiveUpdateDiff(prevSims[r.race_no], state.simulations[r.race_no], { timeLabel: `演練 ${tLabel}` });
+      if (diff) state.liveDiffByRace[r.race_no] = diff;
+    }
+    renderExpertDiffBanner(state.activeRaceNo);
   });
 }
 if (els.clearOddsBtn) {
   els.clearOddsBtn.addEventListener("click", () => {
     if (!state.meeting) return;
+    state.liveDiffByRace = {};
     clearOddsHistory(state.meeting.meeting_id);
     runAllSimulations(state.meeting, {
       preferredRaceNo: state.activeRaceNo,
       isSavedUpload: state.isSavedUpload,
       keepOverrides: true,
     });
+    renderExpertDiffBanner(state.activeRaceNo);
   });
 }
 

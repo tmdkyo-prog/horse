@@ -771,3 +771,165 @@ export function sendBrowserNotification(title, body) {
     }
   } catch {}
 }
+
+/**
+ * Compute smart adaptive live-odds refresh cadence:
+ * - <= 5 min before post time: every 60s (1 min) — final plunge monitoring
+ * - <= 15 min before post time: every 120s (2 min) — pre-race acceleration
+ * - Otherwise: user-configured interval (default 10 min)
+ */
+export function getAdaptiveOddsIntervalInfo(schedule, baseIntervalMin = 10, activeRaceNo = null) {
+  if (!baseIntervalMin || baseIntervalMin <= 0) {
+    return { enabled: false, intervalSec: 0, mode: "off", label: "定時睇飛：關" };
+  }
+  const normalSec = baseIntervalMin * 60;
+  if (!schedule) {
+    return { enabled: true, intervalSec: normalSec, mode: "normal", label: `定時睇飛：每 ${baseIntervalMin} 分鐘` };
+  }
+  const activeItem = activeRaceNo ? schedule.byRace?.[activeRaceNo] : null;
+  const candidate =
+    activeItem && activeItem.diffSec !== null && activeItem.diffSec > -30 && activeItem.diffSec <= 900
+      ? activeItem
+      : schedule.nextUpcoming;
+
+  if (candidate && (candidate.isDemo || schedule.isRaceDay) && candidate.diffSec !== null && candidate.diffSec > -30) {
+    if (candidate.diffSec <= 300) {
+      return {
+        enabled: true,
+        intervalSec: 60,
+        mode: "turbo",
+        raceNo: candidate.race_no,
+        label: `⚡ 臨場極速監控：每 1 分鐘自動更新（R${candidate.race_no} 最後衝刺）`,
+        shortLabel: "⚡ 極速每1分",
+      };
+    }
+    if (candidate.diffSec <= 900) {
+      return {
+        enabled: true,
+        intervalSec: 120,
+        mode: "fast",
+        raceNo: candidate.race_no,
+        label: `⚡ 臨場加速監控：每 2 分鐘自動更新（R${candidate.race_no} 開跑前）`,
+        shortLabel: "⚡ 加速每2分",
+      };
+    }
+  }
+  return {
+    enabled: true,
+    intervalSec: normalSec,
+    mode: "normal",
+    label: `🕒 駐場定時監控：每 ${baseIntervalMin} 分鐘自動更新（開跑前 15 分自動加速）`,
+    shortLabel: `每${baseIntervalMin}分`,
+  };
+}
+
+/**
+ * Compare previous vs freshly-recomputed simulation for the same race and generate
+ * a concise, humanized Cantonese change bulletin ("神哥臨場更新快報").
+ */
+export function buildLiveUpdateDiff(prevSim, nextSim, { timeLabel = "" } = {}) {
+  if (!nextSim?.standings?.length) return null;
+  const stamp =
+    timeLabel ||
+    new Date().toLocaleTimeString("zh-HK", { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  const nextTop1 = nextSim.standings[0];
+  const nextTop2 = nextSim.standings[1];
+
+  if (!prevSim?.standings?.length || prevSim.race_no !== nextSim.race_no) {
+    return {
+      timeLabel: stamp,
+      hasMajorChange: false,
+      headline: `✅ ${stamp} 已同步最新馬會飛數並重跑 800 場模擬`,
+      bullets: [
+        `目前首選重心：${nextTop1.number}號「${nextTop1.name_zh}」（勝率 ${nextTop1.win_prob}%・盤口 ${nextTop1.market_odds}x）`,
+      ],
+    };
+  }
+
+  const bullets = [];
+  let hasMajorChange = false;
+
+  const prevTop1 = prevSim.standings[0];
+  if (prevTop1 && nextTop1 && prevTop1.number !== nextTop1.number) {
+    hasMajorChange = true;
+    bullets.push(
+      `🔄 神哥首選轉軚：由 ${prevTop1.number}號「${prevTop1.name_zh}」改推 ${nextTop1.number}號「${nextTop1.name_zh}」（勝率升至 ${nextTop1.win_prob}%・${nextTop1.market_odds}x）`
+    );
+  }
+
+  if (prevSim.bet_mode && nextSim.bet_mode && prevSim.bet_mode !== nextSim.bet_mode) {
+    hasMajorChange = true;
+    const prevTag = prevSim.bet_mode_info?.tag || prevSim.bet_mode;
+    const nextTag = nextSim.bet_mode_info?.tag || nextSim.bet_mode;
+    bullets.push(`⚖️ 陣式格局調整：由「${prevTag}」轉為「${nextTag}」`);
+  }
+
+  // Detect sudden live odds drops / drifts since last refresh
+  const prevByNo = new Map(prevSim.standings.map((s) => [s.number, s]));
+  const drops = [];
+  const drifts = [];
+  for (const cur of nextSim.standings) {
+    const old = prevByNo.get(cur.number);
+    if (!old || !old.market_odds || !cur.market_odds) continue;
+    const pct = Math.round(((old.market_odds - cur.market_odds) / old.market_odds) * 100);
+    if (pct >= 10) {
+      drops.push({ cur, old, pct });
+    } else if (pct <= -15 && nextSim.standings.indexOf(cur) < 6) {
+      drifts.push({ cur, old, pct: Math.abs(pct) });
+    }
+  }
+  drops.sort((a, b) => b.pct - a.pct);
+  drifts.sort((a, b) => b.pct - a.pct);
+
+  if (drops.length) {
+    hasMajorChange = true;
+    for (const d of drops.slice(0, 2)) {
+      bullets.push(
+        `🔥 突發落飛：${d.cur.number}號「${d.cur.name_zh}」剛由 ${d.old.market_odds}→${d.cur.market_odds}x（急跌 ${d.pct}%）`
+      );
+    }
+  }
+  if (drifts.length) {
+    hasMajorChange = true;
+    const dr = drifts[0];
+    bullets.push(
+      `🧊 臨場回飛：${dr.cur.number}號「${dr.cur.name_zh}」由 ${dr.old.market_odds}→${dr.cur.market_odds}x（回升 ${dr.pct}%）`
+    );
+  }
+
+  // Check if top 1-line Place Quinella pair changed
+  const topQplKey = (sim) => {
+    const entries = Object.entries(sim.pair_qpl || {});
+    if (!entries.length) return "";
+    entries.sort((a, b) => b[1] - a[1]);
+    return entries[0][0];
+  };
+  const oldQpl = topQplKey(prevSim);
+  const newQpl = topQplKey(nextSim);
+  if (oldQpl && newQpl && oldQpl !== newQpl) {
+    hasMajorChange = true;
+    const [a, b] = newQpl.split("-").map(Number);
+    const ha = nextSim.standings.find((s) => s.number === a);
+    const hb = nextSim.standings.find((s) => s.number === b);
+    if (ha && hb) {
+      bullets.push(`🎯 1注位置Q首選更新：改配 ${ha.number}號「${ha.name_zh}」＋ ${hb.number}號「${hb.name_zh}」`);
+    }
+  }
+
+  if (!bullets.length) {
+    const topPairNote = nextTop2 ? `，次選 ${nextTop2.number}號「${nextTop2.name_zh}」` : "";
+    return {
+      timeLabel: stamp,
+      hasMajorChange: false,
+      headline: `✅ ${stamp} 已覆核最新馬會飛數・大局穩定維持原判`,
+      bullets: [`重心仍為 ${nextTop1.number}號「${nextTop1.name_zh}」（勝率 ${nextTop1.win_prob}%・${nextTop1.market_odds}x）${topPairNote}`],
+    };
+  }
+
+  return {
+    timeLabel: stamp,
+    hasMajorChange,
+    headline: `🚨 ${stamp} 臨場最新變動快報（神哥已重算飛單！）`,
+    bullets: bullets.slice(0, 3),
+  };
+}
