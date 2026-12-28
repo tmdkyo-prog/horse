@@ -197,18 +197,34 @@ function _proxyFetchText(url) {
       );
     });
   }
-  if (typeof window !== "undefined" && window.__SHENGOR_EXT_BRIDGE_READY__) {
+  if (typeof window !== "undefined" && window.__SHENGOR_EXT_PROXY_READY__) {
     return new Promise((resolve, reject) => {
       const reqId = `res_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      let acked = false;
+      const ackTimer = setTimeout(() => {
+        if (!acked) {
+          clearTimeout(timer);
+          window.removeEventListener("message", onMsg);
+          reject(new Error("插件未回應，請重新載入 v4.1.1 插件並按 F5 刷新網頁"));
+        }
+      }, 1800);
       const timer = setTimeout(() => {
+        clearTimeout(ackTimer);
         window.removeEventListener("message", onMsg);
-        reject(new Error("抓取馬會賽果逾時"));
+        reject(new Error("抓取馬會賽果逾時（20秒）"));
       }, 20000);
       function onMsg(ev) {
         if (ev.source !== window) return;
         const msg = ev.data;
-        if (!msg || msg.channel !== RESULTS_SYNC_CHANNEL || msg.dir !== "ext->web" || msg.type !== "PROXY_FETCH_RES") return;
+        if (!msg || msg.channel !== RESULTS_SYNC_CHANNEL || msg.dir !== "ext->web") return;
         if (msg.reqId !== reqId) return;
+        if (msg.type === "PROXY_FETCH_ACK") {
+          acked = true;
+          clearTimeout(ackTimer);
+          return;
+        }
+        if (msg.type !== "PROXY_FETCH_RES") return;
+        clearTimeout(ackTimer);
         clearTimeout(timer);
         window.removeEventListener("message", onMsg);
         if (msg.ok) resolve(msg.text || "");
@@ -221,7 +237,7 @@ function _proxyFetchText(url) {
           dir: "web->ext",
           type: "PROXY_FETCH_REQ",
           reqId,
-          payload: { url, method: "GET", headers: {} },
+          payload: { url, method: "GET", headers: {}, timeoutMs: 18000 },
         },
         "*"
       );

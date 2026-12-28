@@ -8809,23 +8809,46 @@ async function saveGrokConfig(cfg) {
  * 2) window.postMessage -> sync_bridge.js -> background.js (inside Web App when extension installed, zero CORS)
  * 3) Direct browser fetch (when using CORS-enabled proxy / gateway or direct xAI access)
  */
-function _callViaWebBridge(url, { method = "POST", headers = {}, body = null, timeoutMs = 45000 } = {}) {
+function _callViaWebBridge(url, { method = "POST", headers = {}, body = null, timeoutMs = 60000 } = {}) {
   return new Promise((resolve, reject) => {
     const reqId = `grok_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    let acked = false;
+    const ackTimer = setTimeout(() => {
+      if (!acked) {
+        clearTimeout(timer);
+        window.removeEventListener("message", onMsg);
+        const e = new Error("BRIDGE_NO_ACK");
+        e.code = "BRIDGE_NO_ACK";
+        reject(e);
+      }
+    }, 1800);
+
     const timer = setTimeout(() => {
+      clearTimeout(ackTimer);
       window.removeEventListener("message", onMsg);
-      reject(new Error("連線逾時（45秒），請再試一次。"));
-    }, timeoutMs);
+      reject(
+        new Error(
+          `連線 Grok API 逾時（${Math.round(timeoutMs / 1000)}秒）。請檢查網絡連線（香港或部分網絡連 api.x.ai 可能需要開啟 VPN），或稍後再試。`
+        )
+      );
+    }, timeoutMs + 2000);
 
     function onMsg(ev) {
       if (ev.source !== window) return;
       const msg = ev.data;
-      if (!msg || msg.channel !== GROK_SYNC_CHANNEL || msg.dir !== "ext->web" || msg.type !== "PROXY_FETCH_RES") return;
+      if (!msg || msg.channel !== GROK_SYNC_CHANNEL || msg.dir !== "ext->web") return;
       if (msg.reqId !== reqId) return;
+      if (msg.type === "PROXY_FETCH_ACK") {
+        acked = true;
+        clearTimeout(ackTimer);
+        return;
+      }
+      if (msg.type !== "PROXY_FETCH_RES") return;
+      clearTimeout(ackTimer);
       clearTimeout(timer);
       window.removeEventListener("message", onMsg);
       if (msg.ok) resolve({ status: msg.status, text: msg.text });
-      else reject(new Error(msg.error || "Extension proxy error"));
+      else reject(new Error(msg.error || "插件代理連線失敗"));
     }
 
     window.addEventListener("message", onMsg);
@@ -8835,14 +8858,46 @@ function _callViaWebBridge(url, { method = "POST", headers = {}, body = null, ti
         dir: "web->ext",
         type: "PROXY_FETCH_REQ",
         reqId,
-        payload: { url, method, headers, body },
+        payload: { url, method, headers, body, timeoutMs },
       },
       "*"
     );
   });
 }
 
-async function _grokFetchJson(cfg, path, { method = "POST", bodyObj = null } = {}) {
+async function _directBrowserFetch(url, { method = "POST", headers = {}, body = null, timeoutMs = 60000 } = {}) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const resp = await fetch(url, {
+      method,
+      headers,
+      body: method === "GET" ? undefined : body,
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+    return { status: resp.status, text: await resp.text() };
+  } catch (netErr) {
+    clearTimeout(timer);
+    if (netErr?.name === "AbortError") {
+      throw new Error(
+        `直連 Grok API 逾時（${Math.round(timeoutMs / 1000)}秒），請檢查網絡連線或確認地區是否需要開 VPN 連接 api.x.ai。`
+      );
+    }
+    const hasOldExt =
+      typeof window !== "undefined" && window.__SHENGOR_EXT_BRIDGE_READY__ && !window.__SHENGOR_EXT_PROXY_READY__;
+    if (hasOldExt) {
+      throw new Error(
+        "偵測到你電腦仍運行舊版「神哥 eWin 插件」！請到 edge://extensions 或 chrome://extensions 按「重新載入 ↻」升級到 v4.1.1，然後按 F5 刷新此網頁，即可自動免 CORS 連線 Grok！"
+      );
+    }
+    throw new Error(
+      `瀏覽器直連 Grok API 失敗（CORS 跨網域限制或網絡封鎖：${netErr.message || netErr}）。建議喺電腦安裝／重新載入「神哥 eWin 插件 v4.1.1」後按 F5 刷新（自動免 CORS），或於下方填入支援 CORS 嘅代理 Base URL。`
+    );
+  }
+}
+
+async function _grokFetchJson(cfg, path, { method = "POST", bodyObj = null, timeoutMs = 90000 } = {}) {
   const apiKey = String(cfg?.apiKey || "").trim();
   if (!apiKey) {
     throw new Error("未設定 Grok API Key！請先輸入你嘅 xAI API Key（xai-...）。");
@@ -8860,35 +8915,49 @@ async function _grokFetchJson(cfg, path, { method = "POST", bodyObj = null } = {
 
   if (_hasExtRuntimeGrok()) {
     const res = await new Promise((resolve, reject) => {
-      chrome.runtime.sendMessage(
-        { type: "PROXY_FETCH", payload: { url, method, headers, body: bodyStr } },
-        (reply) => {
-          if (chrome.runtime.lastError) return reject(new Error(chrome.runtime.lastError.message));
-          resolve(reply);
-        }
-      );
+      try {
+        chrome.runtime.sendMessage(
+          { type: "PROXY_FETCH", payload: { url, method, headers, body: bodyStr, timeoutMs } },
+          (reply) => {
+            if (chrome.runtime.lastError) return reject(new Error(chrome.runtime.lastError.message));
+            resolve(reply);
+          }
+        );
+      } catch (e) {
+        reject(new Error("插件剛更新，請按 F5 刷新頁面再試！"));
+      }
     });
     if (!res?.ok) throw new Error(res?.error || "插件連線 Grok API 失敗");
     resStatus = res.status;
     resText = res.text || "";
-  } else if (typeof window !== "undefined" && window.__SHENGOR_EXT_BRIDGE_READY__) {
-    const res = await _callViaWebBridge(url, { method, headers, body: bodyStr });
-    resStatus = res.status;
-    resText = res.text || "";
-  } else {
+  } else if (typeof window !== "undefined" && window.__SHENGOR_EXT_PROXY_READY__) {
     try {
-      const resp = await fetch(url, {
-        method,
-        headers,
-        body: method === "GET" ? undefined : bodyStr,
-      });
-      resStatus = resp.status;
-      resText = await resp.text();
-    } catch (netErr) {
+      const res = await _callViaWebBridge(url, { method, headers, body: bodyStr, timeoutMs });
+      resStatus = res.status;
+      resText = res.text || "";
+    } catch (bridgeErr) {
+      if (bridgeErr?.code === "BRIDGE_NO_ACK") {
+        // Bridge stopped responding (extension reloaded without page refresh) -> try direct fetch or guide user
+        window.__SHENGOR_EXT_PROXY_READY__ = false;
+        const res = await _directBrowserFetch(url, { method, headers, body: bodyStr, timeoutMs });
+        resStatus = res.status;
+        resText = res.text || "";
+      } else {
+        throw bridgeErr;
+      }
+    }
+  } else {
+    // If user has old v3.2 extension & default api.x.ai URL, give instant actionable upgrade hint!
+    const hasOldExt =
+      typeof window !== "undefined" && window.__SHENGOR_EXT_BRIDGE_READY__ && !window.__SHENGOR_EXT_PROXY_READY__;
+    if (hasOldExt && /^https:\/\/api\.x\.ai\b/i.test(url)) {
       throw new Error(
-        `瀏覽器直連 Grok API 失敗（可能因 CORS 跨網域限制：${netErr.message || netErr}）。建議喺電腦安裝/重新載入「神哥 eWin 插件」（自動免 CORS 代理），或於下方填入支援 CORS 嘅代理 Base URL。`
+        "你電腦嘅「神哥 eWin 插件」未更新到 v4.1.1（舊版未支援免 CORS 代理）！請先喺 edge://extensions 或 chrome://extensions 按「重新載入 ↻」，再按 F5 刷新此網頁即可即時連線！"
       );
     }
+    const res = await _directBrowserFetch(url, { method, headers, body: bodyStr, timeoutMs });
+    resStatus = res.status;
+    resText = res.text || "";
   }
 
   let parsed = null;
@@ -8907,7 +8976,7 @@ async function _grokFetchJson(cfg, path, { method = "POST", bodyObj = null } = {
 }
 
 async function testGrokConnection(cfg) {
-  const data = await _grokFetchJson(cfg, "/models", { method: "GET" });
+  const data = await _grokFetchJson(cfg, "/models", { method: "GET", timeoutMs: 18000 });
   const ids = (data?.data || [])
     .map((m) => m.id)
     .filter((id) => typeof id === "string" && !/image|video|voice|embed/i.test(id))
@@ -9267,18 +9336,34 @@ function _proxyFetchText(url) {
       );
     });
   }
-  if (typeof window !== "undefined" && window.__SHENGOR_EXT_BRIDGE_READY__) {
+  if (typeof window !== "undefined" && window.__SHENGOR_EXT_PROXY_READY__) {
     return new Promise((resolve, reject) => {
       const reqId = `res_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      let acked = false;
+      const ackTimer = setTimeout(() => {
+        if (!acked) {
+          clearTimeout(timer);
+          window.removeEventListener("message", onMsg);
+          reject(new Error("插件未回應，請重新載入 v4.1.1 插件並按 F5 刷新網頁"));
+        }
+      }, 1800);
       const timer = setTimeout(() => {
+        clearTimeout(ackTimer);
         window.removeEventListener("message", onMsg);
-        reject(new Error("抓取馬會賽果逾時"));
+        reject(new Error("抓取馬會賽果逾時（20秒）"));
       }, 20000);
       function onMsg(ev) {
         if (ev.source !== window) return;
         const msg = ev.data;
-        if (!msg || msg.channel !== RESULTS_SYNC_CHANNEL || msg.dir !== "ext->web" || msg.type !== "PROXY_FETCH_RES") return;
+        if (!msg || msg.channel !== RESULTS_SYNC_CHANNEL || msg.dir !== "ext->web") return;
         if (msg.reqId !== reqId) return;
+        if (msg.type === "PROXY_FETCH_ACK") {
+          acked = true;
+          clearTimeout(ackTimer);
+          return;
+        }
+        if (msg.type !== "PROXY_FETCH_RES") return;
+        clearTimeout(ackTimer);
         clearTimeout(timer);
         window.removeEventListener("message", onMsg);
         if (msg.ok) resolve(msg.text || "");
@@ -9291,7 +9376,7 @@ function _proxyFetchText(url) {
           dir: "web->ext",
           type: "PROXY_FETCH_REQ",
           reqId,
-          payload: { url, method: "GET", headers: {} },
+          payload: { url, method: "GET", headers: {}, timeoutMs: 18000 },
         },
         "*"
       );
@@ -12149,8 +12234,20 @@ window.addEventListener("message", async (ev) => {
   if (!msg || msg.channel !== SYNC_CHANNEL || msg.dir !== "ext->web") return;
   state.extSyncConnected = true;
   window.__SHENGOR_EXT_BRIDGE_READY__ = true;
+  if (msg.capabilities?.proxyFetch) {
+    window.__SHENGOR_EXT_PROXY_READY__ = true;
+    if (els.grokCfgStatus && /舊版|重載|刷新/.test(els.grokCfgStatus.textContent || "")) {
+      els.grokCfgStatus.textContent = `🟢 已連線桌面插件免 CORS 代理（v${msg.capabilities.version || "4.1"}），隨時可測試 Grok！`;
+      els.grokCfgStatus.style.color = "#4ade80";
+    }
+  }
   if (msg.type === "BRIDGE_READY") {
     await applyRemoteSyncSnapshot(msg.payload, { pushMergedBack: true });
+    if (!window.__SHENGOR_EXT_PROXY_READY__ && els.grokCfgStatus) {
+      els.grokCfgStatus.textContent =
+        "⚠️ 偵測到桌面插件仍係舊版（未有 Grok 代理）：請喺擴充功能頁按「重新載入 ↻」升級到 v4.1.1，再按 F5 刷新此頁！";
+      els.grokCfgStatus.style.color = "#fde047";
+    }
   } else if (msg.type === "SYNC_SNAPSHOT") {
     await applyRemoteSyncSnapshot(msg.payload, { pushMergedBack: false });
   } else if (msg.type === "SYNC_ACK") {

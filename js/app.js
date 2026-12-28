@@ -2598,8 +2598,20 @@ window.addEventListener("message", async (ev) => {
   if (!msg || msg.channel !== SYNC_CHANNEL || msg.dir !== "ext->web") return;
   state.extSyncConnected = true;
   window.__SHENGOR_EXT_BRIDGE_READY__ = true;
+  if (msg.capabilities?.proxyFetch) {
+    window.__SHENGOR_EXT_PROXY_READY__ = true;
+    if (els.grokCfgStatus && /舊版|重載|刷新/.test(els.grokCfgStatus.textContent || "")) {
+      els.grokCfgStatus.textContent = `🟢 已連線桌面插件免 CORS 代理（v${msg.capabilities.version || "4.1"}），隨時可測試 Grok！`;
+      els.grokCfgStatus.style.color = "#4ade80";
+    }
+  }
   if (msg.type === "BRIDGE_READY") {
     await applyRemoteSyncSnapshot(msg.payload, { pushMergedBack: true });
+    if (!window.__SHENGOR_EXT_PROXY_READY__ && els.grokCfgStatus) {
+      els.grokCfgStatus.textContent =
+        "⚠️ 偵測到桌面插件仍係舊版（未有 Grok 代理）：請喺擴充功能頁按「重新載入 ↻」升級到 v4.1.1，再按 F5 刷新此頁！";
+      els.grokCfgStatus.style.color = "#fde047";
+    }
   } else if (msg.type === "SYNC_SNAPSHOT") {
     await applyRemoteSyncSnapshot(msg.payload, { pushMergedBack: false });
   } else if (msg.type === "SYNC_ACK") {
