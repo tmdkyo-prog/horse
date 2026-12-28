@@ -52,6 +52,23 @@ import {
   computeLedgerStats,
   exportLedgerCsv,
 } from "./betting_ledger.js";
+import {
+  DEFAULT_GROK_CFG,
+  loadGrokConfig,
+  saveGrokConfig,
+  testGrokConnection,
+  askGrokDeepAnalysis,
+  askGrokFreeQuestion,
+} from "./grok_advisor.js";
+import {
+  makeRaceResultKey,
+  loadRaceResults,
+  saveRaceResults,
+  mergeRaceResults,
+  fetchHkjcOfficialResult,
+  evaluateLedgerEntryWithResult,
+  computeMeetingScorecard,
+} from "./race_results.js";
 
 const state = {
   sampleTemplate: null,
@@ -87,6 +104,11 @@ const state = {
   extSyncConnected: false,
   lastSyncAt: 0,
   liveDiffByRace: {},
+  grokCfg: { ...DEFAULT_GROK_CFG },
+  grokAnalysisByRace: {},
+  grokBusy: false,
+  raceResults: {},
+  resSelectedRaceNo: 1,
   isSpeaking: false,
   lastVoiceText: "",
   scheduleTimerId: null,
@@ -200,6 +222,33 @@ const els = {
   exportSyncBtn: $("exportSyncBtn"),
   importSyncBtn: $("importSyncBtn"),
   importSyncFile: $("importSyncFile"),
+  // Grok AI DOM
+  grokDeepBtn: $("grokDeepBtn"),
+  grokCfgToggleBtn: $("grokCfgToggleBtn"),
+  grokConfigPanel: $("grokConfigPanel"),
+  grokConnBadge: $("grokConnBadge"),
+  grokApiKeyInput: $("grokApiKeyInput"),
+  grokModelSel: $("grokModelSel"),
+  grokCustomModelInput: $("grokCustomModelInput"),
+  grokBaseUrlInput: $("grokBaseUrlInput"),
+  grokSaveCfgBtn: $("grokSaveCfgBtn"),
+  grokTestConnBtn: $("grokTestConnBtn"),
+  grokCfgStatus: $("grokCfgStatus"),
+  grokAnalysisBox: $("grokAnalysisBox"),
+  grokAskInput: $("grokAskInput"),
+  grokAskBtn: $("grokAskBtn"),
+  // Race Results & Settlement DOM
+  resRaceSel: $("resRaceSel"),
+  fetchHkjcResBtn: $("fetchHkjcResBtn"),
+  res1: $("res1"),
+  res2: $("res2"),
+  res3: $("res3"),
+  res4: $("res4"),
+  saveResBtn: $("saveResBtn"),
+  autoSettleRaceBtn: $("autoSettleRaceBtn"),
+  resStatusTxt: $("resStatusTxt"),
+  resSettlePreview: $("resSettlePreview"),
+  scorecardBox: $("scorecardBox"),
 };
 
 // Persistent Storage Helpers (localStorage + IndexedDB dual-layer for mobile Safari/Chrome)
@@ -434,6 +483,30 @@ async function applyRemoteSyncSnapshot(remote, { pushMergedBack = false } = {}) 
     needBetRender = true;
   }
 
+  // 4. Sync Grok Config (newest timestamp wins, preserve local key if remote omitted)
+  if (remote.grokCfg && typeof remote.grokCfg === "object") {
+    const remGrokTs = Number(remote.grokCfg.updatedAt || 0);
+    const locGrokTs = Number(state.grokCfg?.updatedAt || 0);
+    if (remGrokTs > locGrokTs) {
+      const nextCfg = {
+        ...state.grokCfg,
+        ...remote.grokCfg,
+        apiKey: remote.grokCfg.apiKey || state.grokCfg?.apiKey || "",
+      };
+      state.grokCfg = await saveGrokConfig(nextCfg);
+      updateGrokConfigUI();
+    }
+  }
+
+  // 5. Sync Official Race Results (per-race newest timestamp wins)
+  if (remote.raceResults && typeof remote.raceResults === "object") {
+    const prevResJson = JSON.stringify(state.raceResults || {});
+    const mergedRes = mergeRaceResults(state.raceResults, remote.raceResults);
+    if (JSON.stringify(mergedRes) !== prevResJson) {
+      state.raceResults = await saveRaceResults(mergedRes);
+    }
+  }
+
   renderLedger();
   const sim = state.simulations[state.activeRaceNo];
   if (sim) renderBetting(sim);
@@ -458,6 +531,8 @@ async function applyRemoteSyncSnapshot(remote, { pushMergedBack = false } = {}) 
         activePresetId: state.activePresetId,
         presetUnitStake: state.presetUnitStake,
       },
+      grokCfg: state.grokCfg,
+      raceResults: state.raceResults,
       meta: finalMeta,
     });
   }
@@ -545,7 +620,9 @@ function runAllSimulations(meeting, { preferredRaceNo = null, isSavedUpload = fa
     preferredRaceNo && enriched.races.some((r) => r.race_no === preferredRaceNo)
       ? preferredRaceNo
       : enriched.races[0].race_no;
+  state.resSelectedRaceNo = targetRace;
   selectRace(targetRace);
+  renderResultsPanel();
 }
 
 function renderRaceStrip() {
@@ -941,6 +1018,7 @@ function renderBetting(sim) {
     els.expertSpeechBody.innerHTML = briefing.paragraphs.map((p) => `<p>${p}</p>`).join("");
   }
   renderExpertDiffBanner(sim.race_no);
+  renderGrokAnalysisBox(sim.race_no);
   renderExpertChat(sim.race_no);
   renderPresetPlaystyles(sim);
 
@@ -1237,6 +1315,7 @@ function renderDailyPlan() {
 }
 
 function renderLedger() {
+  renderResultsPanel();
   if (!els.ledgerList) return;
   const stats = computeLedgerStats(state.ledgerEntries, {
     filterDate: state.ledgerFilterDate,
@@ -1958,9 +2037,12 @@ if (els.exportSyncBtn) {
         activePresetId: state.activePresetId,
         presetUnitStake: state.presetUnitStake,
       },
+      // Exclude secret API key from exported backup files
+      grokCfg: { ...state.grokCfg, apiKey: "" },
+      raceResults: state.raceResults,
       meta,
     });
-    updateSyncStatusUI("✅ 已匯出同步備份檔（可喺桌面插件／另一部機按「📥 匯入同步檔」合併）");
+    updateSyncStatusUI("✅ 已匯出同步備份檔（含賬簿＋賽果；API Key 不會寫入檔案以策安全）");
   });
 }
 if (els.importSyncBtn && els.importSyncFile) {
@@ -1980,12 +2062,542 @@ if (els.importSyncBtn && els.importSyncFile) {
   });
 }
 
+// =========================================================================
+// 🤖 Grok AI Advisor UI, Deep Analysis & Free-Text Q&A
+// =========================================================================
+function updateGrokConfigUI() {
+  const cfg = state.grokCfg || DEFAULT_GROK_CFG;
+  const hasKey = Boolean(cfg.apiKey && cfg.apiKey.trim().length > 4);
+  if (els.grokConnBadge) {
+    els.grokConnBadge.textContent = hasKey ? `🟢 已設定（${cfg.model}）` : "⚪ 未設定 Key";
+    els.grokConnBadge.style.color = hasKey ? "#4ade80" : "#94a3b8";
+  }
+  if (els.grokCfgToggleBtn) {
+    els.grokCfgToggleBtn.textContent = hasKey ? `🤖 ${cfg.model}` : "⚙️ Grok設定";
+  }
+  if (els.grokApiKeyInput && document.activeElement !== els.grokApiKeyInput) {
+    els.grokApiKeyInput.value = cfg.apiKey || "";
+  }
+  if (els.grokBaseUrlInput && document.activeElement !== els.grokBaseUrlInput) {
+    els.grokBaseUrlInput.value = cfg.baseUrl || DEFAULT_GROK_CFG.baseUrl;
+  }
+  if (els.grokModelSel) {
+    const optVals = [...els.grokModelSel.options].map((o) => o.value);
+    if (optVals.includes(cfg.model)) {
+      els.grokModelSel.value = cfg.model;
+      if (els.grokCustomModelInput && document.activeElement !== els.grokCustomModelInput) {
+        els.grokCustomModelInput.value = "";
+      }
+    } else if (els.grokCustomModelInput && document.activeElement !== els.grokCustomModelInput) {
+      els.grokCustomModelInput.value = cfg.model || "";
+    }
+  }
+}
+
+function readGrokFormConfig() {
+  const customModel = (els.grokCustomModelInput?.value || "").trim();
+  return {
+    apiKey: (els.grokApiKeyInput?.value || "").trim(),
+    model: customModel || els.grokModelSel?.value || DEFAULT_GROK_CFG.model,
+    baseUrl: (els.grokBaseUrlInput?.value || DEFAULT_GROK_CFG.baseUrl).trim(),
+    updatedAt: Date.now(),
+  };
+}
+
+function escapeHtmlLite(str) {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function renderGrokAnalysisBox(raceNo) {
+  if (!els.grokAnalysisBox) return;
+  const item = state.grokAnalysisByRace[raceNo];
+  if (!item) {
+    els.grokAnalysisBox.classList.add("hidden");
+    els.grokAnalysisBox.innerHTML = "";
+    return;
+  }
+  els.grokAnalysisBox.classList.remove("hidden");
+  if (item.loading) {
+    els.grokAnalysisBox.innerHTML = `
+      <div class="grok-box-head">
+        <span class="grok-box-title">🤖 Grok AI × 神哥深度拆局中...</span>
+        <span class="muted-xs">${escapeHtmlLite(state.grokCfg?.model || "")}</span>
+      </div>
+      <div class="muted-xs">正在分析今場全部馬匹實負磅、檔位、段速、近績同即時賠率異動，請等幾秒...</div>`;
+    return;
+  }
+  if (item.error) {
+    els.grokAnalysisBox.innerHTML = `
+      <div class="grok-box-head">
+        <span class="grok-box-title" style="color:#fca5a5;">⚠️ Grok 連線提示</span>
+        <button id="closeGrokBoxBtn" class="odds-mini-btn">✕</button>
+      </div>
+      <div class="grok-box-body" style="color:#fecaca;">${escapeHtmlLite(item.error)}</div>`;
+    document.getElementById("closeGrokBoxBtn")?.addEventListener("click", () => {
+      delete state.grokAnalysisByRace[raceNo];
+      renderGrokAnalysisBox(raceNo);
+    });
+    return;
+  }
+  const tStr = new Date(item.ts || Date.now()).toLocaleTimeString("zh-HK", { hour12: false, hour: "2-digit", minute: "2-digit" });
+  els.grokAnalysisBox.innerHTML = `
+    <div class="grok-box-head">
+      <span class="grok-box-title">🤖 Grok AI × 神哥實戰深度拆局</span>
+      <div style="display:flex;gap:5px;align-items:center;">
+        <span class="muted-xs">${escapeHtmlLite(item.model)} · ${tStr}</span>
+        <button id="rerunGrokBtn" class="odds-mini-btn">🔄 重拆</button>
+        <button id="closeGrokBoxBtn" class="odds-mini-btn">✕</button>
+      </div>
+    </div>
+    <div class="grok-box-body">${escapeHtmlLite(item.text)}</div>`;
+  document.getElementById("rerunGrokBtn")?.addEventListener("click", () => runGrokDeepAnalysisForActiveRace());
+  document.getElementById("closeGrokBoxBtn")?.addEventListener("click", () => {
+    delete state.grokAnalysisByRace[raceNo];
+    renderGrokAnalysisBox(raceNo);
+  });
+}
+
+async function runGrokDeepAnalysisForActiveRace() {
+  const rno = state.activeRaceNo;
+  const sim = state.simulations[rno];
+  const race = state.meeting?.races?.find((r) => r.race_no === rno);
+  if (!sim || !race) return;
+  if (!state.grokCfg?.apiKey) {
+    els.grokConfigPanel?.classList.remove("hidden");
+    if (els.grokCfgStatus) {
+      els.grokCfgStatus.textContent = "⚠️ 請先喺上方填入你嘅 xAI Grok API Key 再按「💾 儲存設定」。";
+      els.grokCfgStatus.style.color = "#fde047";
+    }
+    els.grokApiKeyInput?.focus();
+    return;
+  }
+  if (state.grokBusy) return;
+  state.grokBusy = true;
+  state.grokAnalysisByRace[rno] = { loading: true };
+  renderGrokAnalysisBox(rno);
+  try {
+    const resKey = makeRaceResultKey(state.meeting.date, state.meeting.venue, rno);
+    const res = await askGrokDeepAnalysis(state.grokCfg, {
+      sim,
+      race,
+      trend: state.oddsTrendsByRace[rno],
+      risk: state.risk,
+      bankroll: state.bankroll,
+      raceResult: state.raceResults[resKey] || null,
+    });
+    state.grokAnalysisByRace[rno] = res;
+  } catch (err) {
+    state.grokAnalysisByRace[rno] = { error: err?.message || String(err) };
+  } finally {
+    state.grokBusy = false;
+    renderGrokAnalysisBox(rno);
+  }
+}
+
+async function handleGrokFreeQuestion() {
+  const q = (els.grokAskInput?.value || "").trim();
+  if (!q) return;
+  const rno = state.activeRaceNo;
+  const sim = state.simulations[rno];
+  const race = state.meeting?.races?.find((r) => r.race_no === rno);
+  if (!sim || !race) return;
+  if (!state.grokCfg?.apiKey) {
+    els.grokConfigPanel?.classList.remove("hidden");
+    if (els.grokCfgStatus) {
+      els.grokCfgStatus.textContent = "⚠️ 請先輸入你嘅 xAI Grok API Key，神哥先可以用 Grok AI 自由答你問題！";
+      els.grokCfgStatus.style.color = "#fde047";
+    }
+    els.grokApiKeyInput?.focus();
+    return;
+  }
+  if (state.grokBusy) return;
+  state.grokBusy = true;
+  if (els.grokAskBtn) {
+    els.grokAskBtn.disabled = true;
+    els.grokAskBtn.textContent = "思考中...";
+  }
+  try {
+    const prevTurns = state.expertChatByRace[rno] || [];
+    const resKey = makeRaceResultKey(state.meeting.date, state.meeting.venue, rno);
+    const ans = await askGrokFreeQuestion(
+      state.grokCfg,
+      q,
+      {
+        sim,
+        race,
+        trend: state.oddsTrendsByRace[rno],
+        risk: state.risk,
+        bankroll: state.bankroll,
+        raceResult: state.raceResults[resKey] || null,
+      },
+      prevTurns
+    );
+    state.expertChatByRace[rno] = [...prevTurns, { q: `🤖 ${q}`, a: `[Grok ${ans.model}]\n${ans.text}` }].slice(-8);
+    if (els.grokAskInput) els.grokAskInput.value = "";
+    renderExpertChat(rno);
+  } catch (err) {
+    const prevTurns = state.expertChatByRace[rno] || [];
+    state.expertChatByRace[rno] = [...prevTurns, { q: `🤖 ${q}`, a: `⚠️ ${err?.message || err}` }].slice(-8);
+    renderExpertChat(rno);
+  } finally {
+    state.grokBusy = false;
+    if (els.grokAskBtn) {
+      els.grokAskBtn.disabled = false;
+      els.grokAskBtn.textContent = "問神哥";
+    }
+  }
+}
+
+if (els.grokCfgToggleBtn) {
+  els.grokCfgToggleBtn.addEventListener("click", () => {
+    els.grokConfigPanel?.classList.toggle("hidden");
+    updateGrokConfigUI();
+  });
+}
+if (els.grokSaveCfgBtn) {
+  els.grokSaveCfgBtn.addEventListener("click", async () => {
+    const cfg = readGrokFormConfig();
+    state.grokCfg = await saveGrokConfig(cfg);
+    pushStateToExtBridge({ grokCfg: state.grokCfg });
+    updateGrokConfigUI();
+    if (els.grokCfgStatus) {
+      els.grokCfgStatus.textContent = cfg.apiKey
+        ? `✅ 已儲存 Grok 設定（模型：${cfg.model}），而家可以撳「🤖 Grok 深度拆局」！`
+        : "✅ 已清除 API Key。";
+      els.grokCfgStatus.style.color = "#4ade80";
+    }
+  });
+}
+if (els.grokTestConnBtn) {
+  els.grokTestConnBtn.addEventListener("click", async () => {
+    const cfg = readGrokFormConfig();
+    if (els.grokCfgStatus) {
+      els.grokCfgStatus.textContent = "🔄 正在測試 Grok API 連線...";
+      els.grokCfgStatus.style.color = "#fde047";
+    }
+    try {
+      const res = await testGrokConnection(cfg);
+      // Populate live models into select if returned
+      if (res.models?.length && els.grokModelSel) {
+        const curVal = cfg.model;
+        const existing = new Set([...els.grokModelSel.options].map((o) => o.value));
+        for (const mid of res.models) {
+          if (!existing.has(mid)) {
+            const opt = document.createElement("option");
+            opt.value = mid;
+            opt.textContent = `${mid}（帳戶可用）`;
+            els.grokModelSel.appendChild(opt);
+          }
+        }
+        if (res.models.includes(curVal)) els.grokModelSel.value = curVal;
+      }
+      state.grokCfg = await saveGrokConfig(cfg);
+      pushStateToExtBridge({ grokCfg: state.grokCfg });
+      updateGrokConfigUI();
+      if (els.grokCfgStatus) {
+        els.grokCfgStatus.textContent = res.message;
+        els.grokCfgStatus.style.color = "#4ade80";
+      }
+    } catch (err) {
+      if (els.grokCfgStatus) {
+        els.grokCfgStatus.textContent = `❌ ${err?.message || err}`;
+        els.grokCfgStatus.style.color = "#fca5a5";
+      }
+    }
+  });
+}
+if (els.grokDeepBtn) {
+  els.grokDeepBtn.addEventListener("click", () => runGrokDeepAnalysisForActiveRace());
+}
+if (els.grokAskBtn) {
+  els.grokAskBtn.addEventListener("click", () => handleGrokFreeQuestion());
+}
+if (els.grokAskInput) {
+  els.grokAskInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      handleGrokFreeQuestion();
+    }
+  });
+}
+
+// =========================================================================
+// 🏁 Race Results Input, 1-Click Auto-Settlement & 神哥 Accuracy Scorecard
+// =========================================================================
+const DIV_KEYS = ["WIN", "PLA1", "PLA2", "PLA3", "QIN", "QPL12", "QPL13", "QPL23", "TRI", "FF", "TCE"];
+
+function _readResFormData() {
+  const rno = Number(els.resRaceSel?.value || state.resSelectedRaceNo || state.activeRaceNo || 1);
+  const top4 = [els.res1, els.res2, els.res3, els.res4].map((s) => Number(s?.value || 0)).filter((n) => n > 0);
+  const dividends = {};
+  for (const k of DIV_KEYS) {
+    const val = Number(document.getElementById(`div${k}`)?.value || 0);
+    if (val > 0) dividends[k] = val;
+  }
+  const race = state.meeting?.races?.find((r) => r.race_no === rno);
+  return {
+    date: state.meeting?.date || "",
+    venue: state.meeting?.venue || "沙田",
+    raceNo: rno,
+    raceName: race?.race_name_zh || "",
+    top4,
+    dividends,
+    updatedAt: Date.now(),
+  };
+}
+
+function _fillResFormFromRecord(rno) {
+  if (!state.meeting) return;
+  const race = state.meeting.races.find((r) => r.race_no === rno) || state.meeting.races[0];
+  if (!race) return;
+
+  const optsHtml =
+    `<option value="0">-- 選擇馬匹 --</option>` +
+    race.horses
+      .map((h) => `<option value="${h.number}">${h.number}號 ${h.name_zh}</option>`)
+      .join("");
+  for (const sel of [els.res1, els.res2, els.res3, els.res4]) {
+    if (sel) sel.innerHTML = optsHtml;
+  }
+
+  const key = makeRaceResultKey(state.meeting.date, state.meeting.venue, race.race_no);
+  const saved = state.raceResults[key];
+  const top4 = saved?.top4 || [];
+  if (els.res1) els.res1.value = String(top4[0] || 0);
+  if (els.res2) els.res2.value = String(top4[1] || 0);
+  if (els.res3) els.res3.value = String(top4[2] || 0);
+  if (els.res4) els.res4.value = String(top4[3] || 0);
+
+  for (const k of DIV_KEYS) {
+    const inp = document.getElementById(`div${k}`);
+    if (inp) inp.value = saved?.dividends?.[k] > 0 ? String(saved.dividends[k]) : "";
+  }
+}
+
+function renderResSettlePreview() {
+  if (!els.resSettlePreview || !state.meeting) return;
+  const draft = _readResFormData();
+  const rno = draft.raceNo;
+  const pending = state.ledgerEntries.filter(
+    (e) => e.status === "pending" && Number(e.raceNo) === rno && (!state.meeting.date || e.date === state.meeting.date)
+  );
+
+  if (draft.top4.length < 3) {
+    els.resSettlePreview.classList.add("hidden");
+    return;
+  }
+  const sim = state.simulations[rno];
+  const race = state.meeting.races.find((r) => r.race_no === rno);
+  const fieldSize = race?.horses?.length || 12;
+
+  if (!pending.length) {
+    els.resSettlePreview.classList.remove("hidden");
+    els.resSettlePreview.innerHTML = `<span class="muted-xs">✅ 第 ${rno} 場目前冇待結算注項（賽果：${draft.top4.join("-")}）</span>`;
+    return;
+  }
+
+  let estWinCount = 0;
+  let estPayout = 0;
+  const rowsHtml = pending
+    .map((e) => {
+      const ev = evaluateLedgerEntryWithResult(e, draft, sim?.standings || [], fieldSize);
+      if (ev.status === "win") {
+        estWinCount++;
+        estPayout += ev.payout || 0;
+      }
+      return `<div class="res-prev-row">
+        <span><strong>${escapeHtmlLite(e.pool)}</strong> ${escapeHtmlLite(e.selection)}</span>
+        <span class="mono" style="color:${ev.status === "win" ? "#4ade80" : "#fca5a5"};white-space:nowrap;">${escapeHtmlLite(ev.detailZh)}</span>
+      </div>`;
+    })
+    .join("");
+
+  els.resSettlePreview.classList.remove("hidden");
+  els.resSettlePreview.innerHTML = `
+    <div style="font-weight:800;color:#fef08a;margin-bottom:4px;">📋 第 ${rno} 場待結算預覽（共 ${pending.length} 筆｜預計中 ${estWinCount} 筆，合共派彩 HK$${Math.round(estPayout * 10) / 10}）</div>
+    ${rowsHtml}`;
+}
+
+function renderScorecard() {
+  if (!els.scorecardBox || !state.meeting) return;
+  const sc = computeMeetingScorecard(state.meeting, state.simulations, state.raceResults);
+  if (!sc.settledRaces) {
+    els.scorecardBox.classList.add("hidden");
+    return;
+  }
+  const pct = (n) => `${Math.round((n / sc.settledRaces) * 100)}%`;
+  els.scorecardBox.classList.remove("hidden");
+  els.scorecardBox.innerHTML = `
+    <div class="sc-head">📊 神哥賽果覆盤計分板（${state.meeting.date} ${state.meeting.venue}｜已錄 ${sc.settledRaces} 場）</div>
+    <div class="sc-kpis">
+      <div class="sc-kpi"><span>頭馬 Top-1</span><strong>${sc.top1Win}/${sc.settledRaces} (${pct(sc.top1Win)})</strong></div>
+      <div class="sc-kpi"><span>頭馬 Top-3</span><strong>${sc.top3Win}/${sc.settledRaces} (${pct(sc.top3Win)})</strong></div>
+      <div class="sc-kpi"><span>Top-4 涵蓋位置Q</span><strong>${sc.top4QplHits}/${sc.settledRaces} (${pct(sc.top4QplHits)})</strong></div>
+    </div>
+    ${sc.rows
+      .map(
+        (r) => `<div class="sc-row">
+        <span><strong>R${r.raceNo}</strong> 實際 ${r.actualTop4.join("-")}</span>
+        <span class="muted-xs">神哥Top4：${r.top4Pick.join(",")} ${r.hitWinTop1 ? "🥇中頭馬" : r.hitQpl ? "✅中QPL" : `頭馬排#${r.winRank || "?"}`}</span>
+      </div>`
+      )
+      .join("")}`;
+}
+
+function renderResultsPanel() {
+  if (!els.resRaceSel || !state.meeting?.races?.length) return;
+  const validNos = state.meeting.races.map((r) => r.race_no);
+  if (!validNos.includes(state.resSelectedRaceNo)) {
+    state.resSelectedRaceNo = validNos.includes(state.activeRaceNo) ? state.activeRaceNo : validNos[0];
+  }
+  els.resRaceSel.innerHTML = state.meeting.races
+    .map((r) => {
+      const k = makeRaceResultKey(state.meeting.date, state.meeting.venue, r.race_no);
+      const hasRes = Boolean(state.raceResults[k]?.top4?.length);
+      return `<option value="${r.race_no}" ${r.race_no === state.resSelectedRaceNo ? "selected" : ""}>${hasRes ? "✅ " : ""}R${r.race_no} ${r.race_name_zh}</option>`;
+    })
+    .join("");
+  _fillResFormFromRecord(state.resSelectedRaceNo);
+  renderResSettlePreview();
+  renderScorecard();
+}
+
+if (els.resRaceSel) {
+  els.resRaceSel.addEventListener("change", () => {
+    state.resSelectedRaceNo = Number(els.resRaceSel.value) || 1;
+    _fillResFormFromRecord(state.resSelectedRaceNo);
+    if (els.resStatusTxt) els.resStatusTxt.textContent = "";
+    renderResSettlePreview();
+  });
+}
+for (const sel of [els.res1, els.res2, els.res3, els.res4]) {
+  if (sel) sel.addEventListener("change", () => renderResSettlePreview());
+}
+for (const k of DIV_KEYS) {
+  const inp = document.getElementById(`div${k}`);
+  if (inp) inp.addEventListener("input", () => renderResSettlePreview());
+}
+if (els.fetchHkjcResBtn) {
+  els.fetchHkjcResBtn.addEventListener("click", async () => {
+    if (!state.meeting) return;
+    const rno = Number(els.resRaceSel?.value || state.resSelectedRaceNo || 1);
+    const race = state.meeting.races.find((r) => r.race_no === rno);
+    if (els.resStatusTxt) {
+      els.resStatusTxt.textContent = `🔄 正在從馬會抓取第 ${rno} 場官方賽果及派彩...`;
+      els.resStatusTxt.style.color = "#fde047";
+    }
+    try {
+      const fetched = await fetchHkjcOfficialResult({
+        date: state.meeting.date,
+        venue: state.meeting.venue,
+        raceNo: rno,
+        raceName: race?.race_name_zh || "",
+      });
+      const key = makeRaceResultKey(state.meeting.date, state.meeting.venue, rno);
+      state.raceResults = await saveRaceResults({ ...state.raceResults, [key]: fetched });
+      pushStateToExtBridge({ raceResults: state.raceResults });
+      renderResultsPanel();
+      if (els.resStatusTxt) {
+        els.resStatusTxt.textContent = `✅ 已抓到第 ${rno} 場官方賽果：${fetched.top4.join("-")}！請核對後按「⚡ 一鍵結算本場注項」。`;
+        els.resStatusTxt.style.color = "#4ade80";
+      }
+    } catch (err) {
+      if (els.resStatusTxt) {
+        els.resStatusTxt.textContent = `⚠️ ${err?.message || err}`;
+        els.resStatusTxt.style.color = "#fca5a5";
+      }
+    }
+  });
+}
+if (els.saveResBtn) {
+  els.saveResBtn.addEventListener("click", async () => {
+    if (!state.meeting) return;
+    const rec = _readResFormData();
+    if (rec.top4.length < 3 || new Set(rec.top4).size !== rec.top4.length) {
+      if (els.resStatusTxt) {
+        els.resStatusTxt.textContent = "⚠️ 請至少選擇唔重複嘅冠、亞、季軍馬匹！";
+        els.resStatusTxt.style.color = "#fca5a5";
+      }
+      return;
+    }
+    const key = makeRaceResultKey(rec.date, rec.venue, rec.raceNo);
+    state.raceResults = await saveRaceResults({ ...state.raceResults, [key]: rec });
+    pushStateToExtBridge({ raceResults: state.raceResults });
+    renderResultsPanel();
+    if (els.resStatusTxt) {
+      els.resStatusTxt.textContent = `✅ 已儲存第 ${rec.raceNo} 場賽果（${rec.top4.join("-")}）並更新神哥覆盤！`;
+      els.resStatusTxt.style.color = "#4ade80";
+    }
+  });
+}
+if (els.autoSettleRaceBtn) {
+  els.autoSettleRaceBtn.addEventListener("click", async () => {
+    if (!state.meeting) return;
+    const rec = _readResFormData();
+    if (rec.top4.length < 3 || new Set(rec.top4).size !== rec.top4.length) {
+      if (els.resStatusTxt) {
+        els.resStatusTxt.textContent = "⚠️ 請先選擇唔重複嘅冠、亞、季軍馬匹！";
+        els.resStatusTxt.style.color = "#fca5a5";
+      }
+      return;
+    }
+    const key = makeRaceResultKey(rec.date, rec.venue, rec.raceNo);
+    state.raceResults = await saveRaceResults({ ...state.raceResults, [key]: rec });
+    pushStateToExtBridge({ raceResults: state.raceResults });
+
+    const sim = state.simulations[rec.raceNo];
+    const race = state.meeting.races.find((r) => r.race_no === rec.raceNo);
+    const fieldSize = race?.horses?.length || 12;
+
+    let settledCount = 0;
+    let winCount = 0;
+    let totalPay = 0;
+    let nextEntries = state.ledgerEntries;
+
+    for (const entry of state.ledgerEntries) {
+      if (entry.status !== "pending") continue;
+      if (Number(entry.raceNo) !== rec.raceNo) continue;
+      if (rec.date && entry.date && entry.date !== rec.date) continue;
+
+      const ev = evaluateLedgerEntryWithResult(entry, rec, sim?.standings || [], fieldSize);
+      if (!ev.matched) continue;
+      nextEntries = settleLedgerEntry(nextEntries, entry.id, {
+        status: ev.status,
+        payout: ev.payout,
+      });
+      settledCount++;
+      if (ev.status === "win") {
+        winCount++;
+        totalPay += ev.payout || 0;
+      }
+    }
+
+    if (settledCount > 0) {
+      await persistAndSyncLedger(nextEntries);
+    }
+    renderLedger();
+    const activeSim = state.simulations[state.activeRaceNo];
+    if (activeSim) renderBetting(activeSim);
+    if (els.resStatusTxt) {
+      els.resStatusTxt.textContent =
+        settledCount > 0
+          ? `🎉 第 ${rec.raceNo} 場結算完成！共結算 ${settledCount} 筆（中 ${winCount} 筆，合共派彩 HK$${Math.round(totalPay * 10) / 10}）`
+          : `✅ 已儲存第 ${rec.raceNo} 場賽果（${rec.top4.join("-")}），本場暫無待結算注項。`;
+      els.resStatusTxt.style.color = "#4ade80";
+    }
+  });
+}
+
 // Live Two-Way Bridge Listener with Desktop eWin Extension (sync_bridge.js)
 window.addEventListener("message", async (ev) => {
   if (ev.source !== window) return;
   const msg = ev.data;
   if (!msg || msg.channel !== SYNC_CHANNEL || msg.dir !== "ext->web") return;
   state.extSyncConnected = true;
+  window.__SHENGOR_EXT_BRIDGE_READY__ = true;
   if (msg.type === "BRIDGE_READY") {
     await applyRemoteSyncSnapshot(msg.payload, { pushMergedBack: true });
   } else if (msg.type === "SYNC_SNAPSHOT") {
@@ -2194,6 +2806,9 @@ if ("serviceWorker" in navigator) {
 (async () => {
   state.placedTickets = loadPlacedTickets();
   state.ledgerEntries = await loadLedgerEntries();
+  state.grokCfg = await loadGrokConfig();
+  state.raceResults = await loadRaceResults();
+  updateGrokConfigUI();
   renderLedger();
   const prefs = loadUserPrefs();
   if (prefs) {
